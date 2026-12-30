@@ -42,7 +42,7 @@ export type { Project } from "./records/Project";
 export { MemoryEmbeddingSchema } from "./records/Embedding";
 export type { MemoryEmbedding } from "./records/Embedding";
 export type { ITraceStore, TraceSettings } from "./Trace";
-export type { IFilePutInput, IFileRange, IFileStore, IStoredBlob } from "./files/FileStore";
+export type { BlobCleanupProof, OwnedBlobDeleteResult, IFilePutInput, IFileRange, IFileStore, IStoredBlob } from "./files/FileStore";
 export type { LocalFileStoreOptions } from "./files/Local";
 export type { S3FileStoreOptions } from "./files/S3";
 

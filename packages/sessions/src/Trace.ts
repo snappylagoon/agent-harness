@@ -1,5 +1,5 @@
-import { appendFile, mkdir, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
-import { dirname, join, relative, sep } from "node:path";
+import { appendFile, lstat, mkdir, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
+import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 
 import { withTimeout } from "@agent-harness/core/Async";
 import { CounterName, registerCounter } from "@agent-harness/core/Counters";
@@ -15,6 +15,11 @@ export const MAX_APPENDS = 9_000;
 export const FORMAT = "jsonl";
 
 export interface ITraceStore {
+  /** Stable store identity for durable deletion retries; change it when the storage location changes. */
+  readonly cleanupScope?: string;
+  /** Optional cross-host fence. Must exclude readers and writers through actual
+   * I/O completion (including timeout), and cover namespace/path ownership. */
+  withExclusiveSession?<T>(prefix: string, work: () => Promise<T>, signal?: AbortSignal): Promise<T>;
   put(key: string, data: Uint8Array): Promise<void>;
   get(key: string): Promise<Uint8Array>;
   list(prefix: string): Promise<string[]>;
@@ -62,15 +67,54 @@ export function traceWriterFor(settings: TraceSettings, prefix: string): TraceWr
   });
 }
 
-export async function purgeTrace(trace: TraceSettings | null | undefined, prefix: string | null): Promise<number> {
+export async function purgeTrace(trace: TraceSettings | null | undefined, prefix: string | null, signal?: AbortSignal): Promise<number> {
   if (trace === null || trace === undefined || prefix === null) {
     return 0;
   }
+  requireSessionTracePrefix(prefix);
+  const activity = traceActivity(trace.store);
+  assertTraceIdle(trace.store, prefix);
+  signal?.throwIfAborted();
+  if (trace.store.withExclusiveSession === undefined) throw new Error("exclusive cross-host trace ownership is unavailable; purge deferred");
+  const folded = prefix.toLowerCase();
+  activity.purging.add(folded);
   try {
-    return await trace.store.deletePrefix(prefix);
-  } catch (error) {
-    console.warn(`could not remove the trace under ${prefix}`, error);
-    return 0;
+    return await trace.store.withExclusiveSession(prefix, () => trace.store.deletePrefix(prefix), signal);
+  } finally {
+    activity.purging.delete(folded);
+  }
+}
+
+/** Destructive cleanup accepts one complete session namespace, never a caller-supplied path. */
+export function requireSessionTracePrefix(prefix: string): void {
+  const pieces = prefix.split("/");
+  if (pieces.length !== 3 || pieces[0] !== ROOT || !/^[A-Za-z0-9_-]+$/.test(pieces[1]!) || pieces[2] !== "") throw new Error("invalid session trace prefix");
+}
+
+type TraceActivity = { writers: Set<WeakRef<TraceWriter>>; readers: Map<symbol, string>; purging: Set<string> };
+const storeActivities = new WeakMap<ITraceStore, TraceActivity>();
+const scopedActivities = new Map<string, TraceActivity>();
+
+function traceActivity(store: ITraceStore): TraceActivity {
+  const local = store.cleanupScope ?? null;
+  let activity = local === null ? storeActivities.get(store) : scopedActivities.get(local);
+  if (activity === undefined) {
+    activity = { writers: new Set(), readers: new Map(), purging: new Set() };
+    if (local === null) storeActivities.set(store, activity);
+    else scopedActivities.set(local, activity);
+  }
+  return activity;
+}
+
+export function assertTraceIdle(store: ITraceStore, prefix: string): void {
+  const activity = traceActivity(store);
+  const folded = prefix.toLowerCase();
+  if (activity.purging.has(folded)) throw new Error("session trace purge is already running");
+  if ([...activity.readers.values()].some(held => held.startsWith(folded) || folded.startsWith(held))) throw new Error("session trace still has an active reader");
+  for (const reference of activity.writers) {
+    const writer = reference.deref();
+    if (writer === undefined || !writer.protectsTrace) activity.writers.delete(reference);
+    else if (writer.isUnder(prefix)) throw new Error("session trace still has an active writer");
   }
 }
 
@@ -104,12 +148,51 @@ async function filesUnder(base: string): Promise<string[]> {
 export class LocalTraceStore implements ITraceStore {
   readonly root: string;
 
+  readonly cleanupScope: string;
+
   constructor(root: string) {
-    this.root = root;
+    this.root = resolve(root);
+    this.cleanupScope = "local:" + (process.platform === "win32" ? this.root.toLowerCase() : this.root);
   }
 
   private path(key: string): string {
-    return join(this.root, ...key.split("/"));
+    const pieces = key.split("/");
+    if (pieces.at(-1) === "") pieces.pop();
+    if (pieces.some(piece => !piece || piece === "." || piece === ".." || piece.includes(String.fromCharCode(92)) || piece.includes(":") || piece.includes(String.fromCharCode(0)) || /[. ]$/.test(piece) || /^(con|prn|aux|nul|com[0-9]|lpt[0-9])([.]|$)/i.test(piece))) {
+      throw new Error("invalid trace store key");
+    }
+    const path = resolve(this.root, ...pieces);
+    const inside = relative(this.root, path);
+    if (!inside || inside === ".." || inside.startsWith(".." + sep) || isAbsolute(inside)) throw new Error("trace key escapes store root");
+    return path;
+  }
+
+  private async deletionPath(prefix: string): Promise<string> {
+    const base = this.path(prefix);
+    // Reject links/junctions at every existing ancestor, including the configured root.
+    let path = base;
+    while (true) {
+      try {
+        if ((await lstat(path)).isSymbolicLink()) throw new Error("trace deletion through a symbolic link is refused");
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+      }
+      const parent = dirname(path);
+      if (parent === path) break;
+      path = parent;
+    }
+    await this.refuseNestedLinks(base);
+    return base;
+  }
+
+  private async refuseNestedLinks(base: string): Promise<void> {
+    let entries;
+    try { entries = await readdir(base, { withFileTypes: true }); }
+    catch (error) { if ((error as NodeJS.ErrnoException).code === "ENOENT") return; throw error; }
+    for (const entry of entries) {
+      if (entry.isSymbolicLink()) throw new Error("trace deletion through a nested symbolic link is refused");
+      if (entry.isDirectory()) await this.refuseNestedLinks(join(base, entry.name));
+    }
   }
 
   async put(key: string, data: Uint8Array): Promise<void> {
@@ -133,7 +216,7 @@ export class LocalTraceStore implements ITraceStore {
   }
 
   async deletePrefix(prefix: string): Promise<number> {
-    const base = this.path(prefix.replace(/\/+$/, ""));
+    const base = await this.deletionPath(prefix);
     const count = (await filesUnder(base)).length;
     await rm(base, { recursive: true, force: true });
     return count;
@@ -201,6 +284,9 @@ registerCounter(CounterName.TraceBufferedBytes, () => {
   return bytes;
 });
 
+const TraceWriterPhase = { Open: "open", Closing: "closing", Closed: "closed" } as const;
+type TraceWriterPhase = (typeof TraceWriterPhase)[keyof typeof TraceWriterPhase];
+
 export class TraceWriter {
   private readonly store: ITraceStore;
   private readonly prefix: string;
@@ -225,7 +311,8 @@ export class TraceWriter {
   private bytes = 0;
   private parts = 0;
   private peak = 0;
-  private closed = false;
+  private phase: TraceWriterPhase = TraceWriterPhase.Open;
+  private pendingWrites = 0;
   private flushing: Promise<void> | null = null;
   private flushingDone = true;
   private ticker: ReturnType<typeof setInterval> | null = null;
@@ -233,8 +320,11 @@ export class TraceWriter {
   private readonly idleSeconds: number;
 
   constructor(store: ITraceStore, prefix: string, options: TraceWriterOptions = {}) {
+    const activity = traceActivity(store);
+    if ([...activity.purging].some(held => prefix.toLowerCase().startsWith(held))) throw new Error("session trace purge is running");
     this.store = store;
     this.prefix = prefix;
+    activity.writers.add(new WeakRef(this));
     this.single = options.singleObject ?? false;
     this.maxAppends = options.maxAppends ?? MAX_APPENDS;
     this.writer = options.writer ?? "api";
@@ -247,12 +337,27 @@ export class TraceWriter {
     openWriters.add(this);
   }
 
+  /** Idle writers can wake again; timed-out I/O can finish after close. Both retain ownership. */
+  get protectsTrace(): boolean {
+    return this.phase !== TraceWriterPhase.Closed || this.pendingWrites > 0;
+  }
+
+  isUnder(prefix: string): boolean {
+    return this.prefix.toLowerCase().startsWith(prefix.toLowerCase());
+  }
+
+  private async storeWrite(write: () => Promise<void>): Promise<void> {
+    this.pendingWrites += 1;
+    try { await write(); }
+    finally { this.pendingWrites -= 1; }
+  }
+
   readonly sink = async (event: TraceEvent): Promise<void> => {
     this.write(event);
   };
 
   write(event: TraceEvent): void {
-    if (this.closed || event.kind === DELTA_KIND) {
+    if (this.phase !== TraceWriterPhase.Open || event.kind === DELTA_KIND) {
       return;
     }
     let line = `{"v":1,"c":"${lineClass(event)}","e":${JSON.stringify(event)}}\n`;
@@ -290,7 +395,7 @@ export class TraceWriter {
 
   /** An empty buffer holds no timer; after the idle time the writer leaves the open set. */
   private settle(): void {
-    if (this.closed || this.buffered > 0 || this.buffersHold()) {
+    if (this.phase !== TraceWriterPhase.Open || this.buffered > 0 || this.buffersHold()) {
       return;
     }
     if (this.ticker !== null) {
@@ -371,7 +476,7 @@ export class TraceWriter {
     const key = `${this.prefix}${this.writer}-${name}-${String(number).padStart(5, "0")}.jsonl`;
     for (const attempt of [1, 2]) {
       try {
-        await withTimeout(this.putTimeout, () => this.store.put(key, data));
+        await withTimeout(this.putTimeout, () => this.storeWrite(() => this.store.put(key, data)));
       } catch (error) {
         console.debug(`trace part ${key} not written (attempt ${attempt})`, error);
         continue;
@@ -407,7 +512,7 @@ export class TraceWriter {
     let landed = false;
     for (const attempt of [1, 2]) {
       try {
-        await withTimeout(this.putTimeout, () => this.store.append(key, data, this.offset));
+        await withTimeout(this.putTimeout, () => this.storeWrite(() => this.store.append(key, data, this.offset)));
       } catch (error) {
         console.debug(`trace ${key} not appended (attempt ${attempt})`, error);
         let held: number | null;
@@ -444,8 +549,8 @@ export class TraceWriter {
 
   async close(): Promise<TraceStats> {
     openWriters.delete(this);
-    if (!this.closed) {
-      this.closed = true;
+    if (this.phase === TraceWriterPhase.Open) {
+      this.phase = TraceWriterPhase.Closing;
       if (this.ticker !== null) {
         clearInterval(this.ticker);
         this.ticker = null;
@@ -463,6 +568,8 @@ export class TraceWriter {
       try {
         await this.flush();
       } catch {
+      } finally {
+        this.phase = TraceWriterPhase.Closed;
       }
     }
     return {
@@ -526,7 +633,28 @@ async function* linesOf(store: ITraceStore, keys: readonly string[]): AsyncGener
 export async function* readTrace(
   store: ITraceStore,
   prefix: string,
-  options: { readonly includeDeltas?: boolean } = {},
+  options: { readonly includeDeltas?: boolean; readonly signal?: AbortSignal } = {},
+): AsyncGenerator<TraceLine, void, undefined> {
+  const activity = traceActivity(store);
+  const folded = prefix.toLowerCase();
+  if ([...activity.purging].some(held => folded.startsWith(held) || held.startsWith(folded))) throw new Error("session trace purge is running");
+  options.signal?.throwIfAborted();
+  const token = Symbol();
+  activity.readers.set(token, folded);
+  try {
+    for await (const line of readTraceLines(store, prefix, options)) {
+      options.signal?.throwIfAborted();
+      yield line;
+    }
+  } finally {
+    activity.readers.delete(token);
+  }
+}
+
+async function* readTraceLines(
+  store: ITraceStore,
+  prefix: string,
+  options: { readonly includeDeltas?: boolean },
 ): AsyncGenerator<TraceLine, void, undefined> {
   const includeDeltas = options.includeDeltas ?? true;
   const streams = new Map<string, { writer: string; bucket: string; keys: string[] }>();

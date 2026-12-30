@@ -73,7 +73,7 @@
         "@cucumber/messages": "^35.0.0",
         "@happy-dom/global-registrator": "21.0.4",
         "@modelcontextprotocol/sdk": "^1.32.2",
-        "@snappylagoon/ai": "file:./vendor/snappylagoon-ai-0.2.1.tgz",
+        "@snappylagoon/ai": "file:./vendor/snappylagoon-ai-0.2.2.tgz",
         "@snappylagoon/core": "file:./vendor/snappylagoon-core-0.1.2.tgz",
         "@testing-library/dom": "10.4.2",
         "@testing-library/react": "16.3.3",
@@ -309,7 +309,7 @@
         "@agent-harness/protocol": "workspace:*",
         "@aws-sdk/client-bedrock-runtime": "^3.1181.0",
         "@opentelemetry/api": "^1.10.0",
-        "@snappylagoon/ai": "file:../../vendor/snappylagoon-ai-0.2.1.tgz",
+        "@snappylagoon/ai": "file:../../vendor/snappylagoon-ai-0.2.2.tgz",
         "ajv": "^8.20.0",
         "gpt-tokenizer": "4.1.2",
         "zod": "^4.6.7",
@@ -501,6 +501,8 @@
         "@agent-harness/core": "workspace:*",
         "@agent-harness/project-git": "workspace:*",
         "@agent-harness/protocol": "workspace:*",
+        "@smithy/core": "3.41.1",
+        "@smithy/signature-v4": "5.7.5",
         "ajv": "^8.20.0",
         "zod": "^4.6.7",
       },
@@ -1678,7 +1680,7 @@
 
     "@smithy/types": ["@smithy/types@4.20.0", "", { "dependencies": { "tslib": "^2.6.2" } }, "sha512-lCA6QG22dPk9ecHbv91jDQZsmtPUjdS1aE2Il6NNPqe7DrYc0dZQi6DhcESk2KYXH2sp5xbAcGdYMZDFnuzA2A=="],
 
-    "@snappylagoon/ai": ["@snappylagoon/ai@./vendor/snappylagoon-ai-0.2.1.tgz", {}, "sha512-XLl078RG9u0XWPNZX/bgZ6j3gSWSYA/5vRB5GhnRGdH+emMKd5aks2qxS7ry41+B33IKGRDMXGxQ4UEGXK8ywA=="],
+    "@snappylagoon/ai": ["@snappylagoon/ai@./vendor/snappylagoon-ai-0.2.2.tgz", {}, "sha512-KFp+/InmPQlvTVYTvLHElIpIGMtUbXE2d6TvDzA/XiADHbGSDK1ZsCJbHKEPg0S2IhA2y1ifBlbSUY7F2TRZ9w=="],
 
     "@snappylagoon/core": ["@snappylagoon/core@./vendor/snappylagoon-core-0.1.2.tgz", { "peerDependencies": { "@deepseek-ai/cordis": "~4.1.0" } }, "sha512-5RIcrnkAFz19zikhezACUB8UNj7UVmJqfguRTWeHuLRPbFexIIrgljTqpA4PnPgJ0ST9Ve6kqyty3R5a+XhvxQ=="],
 
@@ -3132,7 +3134,7 @@
 
     "zwitch": ["zwitch@2.0.4", "", {}, "sha512-bXE4cR/kVZhKZX/RjPEflHaKVhUVl85noU3v6b8apfQEc1x4A+zBxjZ4lN8LqGd6WZ3dl98pY4o717VFmoPp+A=="],
 
-    "@agent-harness/core/@snappylagoon/ai": ["@snappylagoon/ai@../../vendor/snappylagoon-ai-0.2.1.tgz", {}, "sha512-XLl078RG9u0XWPNZX/bgZ6j3gSWSYA/5vRB5GhnRGdH+emMKd5aks2qxS7ry41+B33IKGRDMXGxQ4UEGXK8ywA=="],
+    "@agent-harness/core/@snappylagoon/ai": ["@snappylagoon/ai@../../vendor/snappylagoon-ai-0.2.2.tgz", {}, "sha512-KFp+/InmPQlvTVYTvLHElIpIGMtUbXE2d6TvDzA/XiADHbGSDK1ZsCJbHKEPg0S2IhA2y1ifBlbSUY7F2TRZ9w=="],
 
     "@agent-harness/kernel/@snappylagoon/core": ["@snappylagoon/core@../../vendor/snappylagoon-core-0.1.2.tgz", { "peerDependencies": { "@deepseek-ai/cordis": "~4.1.0" } }, "sha512-5RIcrnkAFz19zikhezACUB8UNj7UVmJqfguRTWeHuLRPbFexIIrgljTqpA4PnPgJ0ST9Ve6kqyty3R5a+XhvxQ=="],
 

@@ -43,6 +43,7 @@ const functionBindings = [
   "canReact", "evaluateReactionFilter", "nextDepth", "reduceDelivery", "newId",
   "newPluginCollection", "newPluginMigration", "newPluginFile", "newPluginVector",
   "newPluginVectorState", "newPluginReactionDelivery", "profileOf", "vectorsOf", "blobKey",
+  "stageBlobBytes", "registerBlobWriter", "publishBlobWriter", "settleBlobWriterFailure", "collectOwnedFileBlobs",
 ] as const satisfies readonly (keyof DataBindings)[];
 
 const valueBindings = [

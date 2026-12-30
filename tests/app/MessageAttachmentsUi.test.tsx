@@ -1,4 +1,4 @@
-import { afterEach, expect, test } from "bun:test";
+import { afterEach, expect, spyOn, test } from "bun:test";
 import { cleanup, render, releaseDom, waitFor, waitUntilGone, fireEvent } from "./Dom";
 import { ClientProvider } from "@agent-harness/app/client/ClientProvider";
 import { createQueryClient, QueryClientProvider } from "@agent-harness/app/client/Query";
@@ -207,6 +207,17 @@ test("a file above the size cap is not read to be shown and offers a download on
   URL.createObjectURL = () => { const url = `blob:huge-${created.length}`; created.push(url); return url; };
   URL.revokeObjectURL = () => {};
   const ui = render(<ClientProvider value={{ client, mode: "demo", label: "Fixture" }}><QueryClientProvider client={createQueryClient()}><MessageAttachmentCard attachment={{ fileId: file.id, name: file.name, mediaType: file.mediaType }} /></QueryClientProvider></ClientProvider>);
+  const previousUrl = window.location.href;
+  const downloads: { href: string; name: string }[] = [];
+  const originalClick = HTMLAnchorElement.prototype.click;
+  // Happy DOM navigates even for download anchors; observe this handoff without navigating.
+  const downloadClick = spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) {
+    if (this.hasAttribute("download") && this.href.startsWith("blob:")) {
+      downloads.push({ href: this.href, name: this.download });
+      return;
+    }
+    originalClick.call(this);
+  });
   try {
     fireEvent.click(await ui.findByRole("button", { name: "View huge.pdf" }));
     const dialog = await ui.findByRole("dialog");
@@ -216,8 +227,12 @@ test("a file above the size cap is not read to be shown and offers a download on
     fireEvent.click(ui.getByRole("button", { name: /^Download/ }));
     await waitFor(() => expect(reads).toBe(1));
     await waitFor(() => expect(created).toHaveLength(1));
+    await waitFor(() => expect(downloads).toEqual([{ href: "blob:huge-0", name: "huge.pdf" }]));
+    expect(window.location.href).toBe(previousUrl);
   } finally {
     ui.unmount();
+    downloadClick.mockRestore();
+    (window as unknown as { happyDOM: { setURL(url: string): void } }).happyDOM.setURL(previousUrl);
     URL.createObjectURL = originalCreate;
     URL.revokeObjectURL = originalRevoke;
     await demo.client.close();

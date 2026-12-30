@@ -61,6 +61,7 @@ export class FileRuntime {
     readonly store: () => IFileStore | null,
     readonly now: () => number,
     readonly maxFileBytes: number | undefined,
+    readonly beginCleanupActivity: () => () => void = () => () => undefined,
   ) {}
 
   drop(key: PluginDataCollectionKey, sha256: string): void {
@@ -174,6 +175,7 @@ export class PluginFiles {
     const store = this.store();
     const bucket = `${key.tenant}|${key.plugin}|${key.collection}`;
     const reserve = known ?? (Number.isFinite(cap) ? cap : dataBindings().DEFAULT_FILE_MAX_BYTES);
+    const finishCleanup = runtime.beginCleanupActivity();
     runtime.reserved.set(bucket, (runtime.reserved.get(bucket) ?? 0) + reserve);
     try {
       await this.host.run(async (uow) => {
@@ -188,15 +190,22 @@ export class PluginFiles {
           }
         }
       });
+      const staged = await dataBindings().stageBlobBytes({ tenant: this.tenant(), data: input.data, sha256: input.sha256, maxBytes: Number.isFinite(cap) ? cap : dataBindings().DEFAULT_FILE_MAX_BYTES }).catch((error: unknown) => {
+        if (error instanceof dataBindings().FileStoreError) throw invalid(`the file was refused: ${error.message}`, { reason: error.code }, error.code === "too_large" ? AiErrorCode.FileTooLarge : AiErrorCode.InvalidInput);
+        throw error;
+      });
+      const write = await this.host.run(uow => dataBindings().registerBlobWriter(uow, store, { tenant: this.tenant(), data: staged.data, sha256: staged.sha256 }, "plugin-file:" + recordId));
       let blob;
       try {
         blob = await store.put({
           tenant: this.tenant(),
-          data: input.data,
+          data: staged.data,
+          cleanupOwnership: { authorityId: write.authorityId, generationId: write.generation },
           ...(input.sha256 === undefined ? {} : { sha256: input.sha256 }),
           ...(Number.isFinite(cap) ? { maxBytes: cap } : {}),
         });
       } catch (error) {
+        await this.host.run(uow => dataBindings().settleBlobWriterFailure(uow, write, { kind: "put_failed", error }));
         if (error instanceof dataBindings().FileStoreError) {
           throw invalid(`the file was refused: ${error.message}`, { reason: error.code }, error.code === "too_large" ? AiErrorCode.FileTooLarge : AiErrorCode.InvalidInput);
         }
@@ -211,20 +220,35 @@ export class PluginFiles {
         mediaType: input.mediaType,
         name: input.name,
       });
-      const kept = await this.host.run(async (uow) => {
-        if (rule?.multiple !== true) {
-          for (const old of await uow.pluginData.listFiles(key, recordId, field)) {
-            if (old.sha256 !== blob.sha256) {
-              await uow.pluginData.deleteFile(key, recordId, field, old.sha256);
-              runtime.drop(this.collectionKey(), old.sha256);
+      const publication = await this.host.run(async (uow) => {
+        try {
+          if (rule?.multiple !== true) {
+            for (const old of await uow.pluginData.listFiles(key, recordId, field)) {
+              if (old.sha256 !== blob.sha256) {
+                await uow.pluginData.deleteFile(key, recordId, field, old.sha256);
+                runtime.drop(this.collectionKey(), old.sha256);
+              }
             }
           }
+          if (this.store() !== store || (await this.host.records(uow).get(key, recordId)) === null) throw invalid("plugin file owner changed during put");
+          const published = await uow.pluginData.putFile(row);
+          await dataBindings().publishBlobWriter(uow, write, blob);
+          return { kind: "published" as const, record: published };
+        } catch (error) {
+          try { await uow.rollback(); }
+          catch (rollbackError) { throw new AggregateError([error, rollbackError], "plugin file publication rollback is unconfirmed; writer remains fenced"); }
+          return { kind: "rolled_back" as const, error };
         }
-        return await uow.pluginData.putFile(row);
       });
+      if (publication.kind === "rolled_back") {
+        await this.host.run(uow => dataBindings().settleBlobWriterFailure(uow, write, { kind: "publication_rolled_back", result: blob }));
+        throw publication.error;
+      }
+      const kept = publication.record;
       runtime.keep(this.collectionKey(), blob.sha256);
       return metaOf(kept);
     } finally {
+      finishCleanup();
       const left = (runtime.reserved.get(bucket) ?? 0) - reserve;
       if (left > 0) {
         runtime.reserved.set(bucket, left);
@@ -312,20 +336,13 @@ export async function sweepFiles(
       continue;
     }
     const uow = await open();
-    let referenced: boolean;
     try {
-      referenced = (await uow.pluginData.referencedHashes(candidate)).has(candidate.sha256);
-    } finally {
-      await uow[Symbol.asyncDispose]();
-    }
-    runtime.candidates.delete(id);
-    if (referenced) {
-      continue;
-    }
-    const tenant = scopedTenant(candidate.tenant, candidate.plugin, candidate.collection);
-    if (await store.delete(tenant, dataBindings().blobKey(tenant, candidate.sha256))) {
-      removed += 1;
-    }
+      const tenant = scopedTenant(candidate.tenant, candidate.plugin, candidate.collection);
+      const report = await dataBindings().collectOwnedFileBlobs(uow, store, { limit: 1, handles: [{ tenant, sha256: candidate.sha256, storeKey: dataBindings().blobKey(tenant, candidate.sha256) }] }, runtime.now());
+      await uow.commit();
+      removed += report.released;
+      if (report.released > 0) runtime.candidates.delete(id);
+    } finally { await uow[Symbol.asyncDispose](); }
   }
   return removed;
 }

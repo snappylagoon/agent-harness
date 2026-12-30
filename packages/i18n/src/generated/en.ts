@@ -863,6 +863,326 @@ export const messages: Messages = {
   "app.settings.search": [
     "Search settings"
   ],
+  "app.settings.storage.cache": [
+    "Cache"
+  ],
+  "app.settings.storage.cancelled": [
+    "Scan cancelled"
+  ],
+  "app.settings.storage.candidateHelp": [
+    "Counts and bytes cover only observed files past their host retention policy. Coverage may be incomplete: zero eligible observations do not rule out eligible files elsewhere. These bytes are not a guarantee of reclaimable disk space or permission to delete."
+  ],
+  "app.settings.storage.categories": [
+    "Storage categories — observed files only"
+  ],
+  "app.settings.storage.category": [
+    "Category"
+  ],
+  "app.settings.storage.checkpointCache": [
+    "Checkpoint cache"
+  ],
+  "app.settings.storage.complete": [
+    "Approved-area scan completed. Excluded areas are outside this inventory."
+  ],
+  "app.settings.storage.depthLimit": [
+    "Scan depth limit reached"
+  ],
+  "app.settings.storage.diagnostic": [
+    "Diagnostic"
+  ],
+  "app.settings.storage.durationDays": [
+    [
+      "days",
+      "plural",
+      {
+        "one": [
+          "Configured retention: ",
+          [
+            "value"
+          ],
+          " day"
+        ],
+        "other": [
+          "Configured retention: ",
+          [
+            "value"
+          ],
+          " days"
+        ]
+      }
+    ]
+  ],
+  "app.settings.storage.durationUnavailable": [
+    "Retention duration unavailable"
+  ],
+  "app.settings.storage.eligible": [
+    "Eligible among observed files only"
+  ],
+  "app.settings.storage.empty": [
+    "No files were observed in the approved areas. Excluded or unscanned areas may still contain data."
+  ],
+  "app.settings.storage.entryLimit": [
+    "Scan entry limit reached"
+  ],
+  "app.settings.storage.excluded": [
+    "Host exclusion"
+  ],
+  "app.settings.storage.failed": [
+    "Inventory could not be loaded. Check your connection and operator access, then retry."
+  ],
+  "app.settings.storage.fileBytes": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          "#",
+          " file"
+        ],
+        "other": [
+          "#",
+          " files"
+        ]
+      }
+    ],
+    " · ",
+    [
+      "bytes"
+    ]
+  ],
+  "app.settings.storage.fileCount": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          "#",
+          " file"
+        ],
+        "other": [
+          "#",
+          " files"
+        ]
+      }
+    ]
+  ],
+  "app.settings.storage.generated": [
+    "Observed at ",
+    [
+      "at"
+    ]
+  ],
+  "app.settings.storage.help": [
+    "Preview observed storage and retention eligibility in approved host areas."
+  ],
+  "app.settings.storage.hostDiagnostics": [
+    "Host diagnostics"
+  ],
+  "app.settings.storage.idle": [
+    "Choose Refresh inventory to scan approved host areas. No scan runs automatically."
+  ],
+  "app.settings.storage.invalidMetadata": [
+    "Invalid metadata or hard-linked file"
+  ],
+  "app.settings.storage.issues": [
+    "Scan issues"
+  ],
+  "app.settings.storage.keepPolicy": [
+    "Keep policy"
+  ],
+  "app.settings.storage.linkedPath": [
+    "Linked path skipped"
+  ],
+  "app.settings.storage.loading": [
+    "Scanning approved host areas…"
+  ],
+  "app.settings.storage.logicalBytes": [
+    "File lengths counted per name, not allocated disk space or total device usage."
+  ],
+  "app.settings.storage.manualData": [
+    "Protected data, managed through its owning feature; no automatic cleanup."
+  ],
+  "app.settings.storage.missingRoot": [
+    "Configured root missing"
+  ],
+  "app.settings.storage.noAgePolicy": [
+    "No automatic age policy reported; keep and protection rules still apply."
+  ],
+  "app.settings.storage.noDelete": [
+    "Read-only observations. Cleanup actions are unavailable."
+  ],
+  "app.settings.storage.notConfigured": [
+    "No approved storage root configured"
+  ],
+  "app.settings.storage.observed": [
+    "Observed logical bytes"
+  ],
+  "app.settings.storage.observedFiles": [
+    "Observed files"
+  ],
+  "app.settings.storage.outOfScope": [
+    "Excluded from this inventory"
+  ],
+  "app.settings.storage.ownerUnavailable": [
+    "Storage owner unavailable"
+  ],
+  "app.settings.storage.partial": [
+    "Incomplete scan"
+  ],
+  "app.settings.storage.partialHelp": [
+    "Only observed files are counted. There is no whole-root total; unscanned or excluded areas have unknown size."
+  ],
+  "app.settings.storage.persistent": [
+    "Persistent"
+  ],
+  "app.settings.storage.preview": [
+    "Inventory preview"
+  ],
+  "app.settings.storage.protected": [
+    "Protected files"
+  ],
+  "app.settings.storage.protectedClassification": [
+    "Protected storage category"
+  ],
+  "app.settings.storage.provenance": [
+    "Provenance"
+  ],
+  "app.settings.storage.reasonCount": [
+    [
+      "reason"
+    ],
+    ": ",
+    [
+      "count",
+      "number"
+    ]
+  ],
+  "app.settings.storage.refresh": [
+    "Refresh inventory"
+  ],
+  "app.settings.storage.refreshing": [
+    "Refreshing inventory… The previous snapshot remains visible and may be outdated."
+  ],
+  "app.settings.storage.retention": [
+    "Retention policy"
+  ],
+  "app.settings.storage.retentionCounts": [
+    "Keep: ",
+    [
+      "keep",
+      "number"
+    ],
+    ". Age-based: ",
+    [
+      "age",
+      "number"
+    ],
+    ". Expired: ",
+    [
+      "expired",
+      "number"
+    ],
+    "."
+  ],
+  "app.settings.storage.retentionHelp": [
+    "Durations describe configured host age policies, not deletion permission. Source availability and protection rules still apply; missing durations are unavailable."
+  ],
+  "app.settings.storage.retry": [
+    "Retry inventory"
+  ],
+  "app.settings.storage.scanIncomplete": [
+    "Source scan incomplete"
+  ],
+  "app.settings.storage.selectionLimit": [
+    "Source selection limit reached"
+  ],
+  "app.settings.storage.sensitive": [
+    "Sensitive"
+  ],
+  "app.settings.storage.sessionData": [
+    "Session data outside the selected source scope"
+  ],
+  "app.settings.storage.sessionJsonl": [
+    "Session JSONL"
+  ],
+  "app.settings.storage.snapshot": [
+    "This is a snapshot. Files may have changed since the scan; refresh to update."
+  ],
+  "app.settings.storage.source": [
+    "Source"
+  ],
+  "app.settings.storage.sourceComplete": [
+    "Inspected"
+  ],
+  "app.settings.storage.sourceCoverage": [
+    "Source coverage"
+  ],
+  "app.settings.storage.sourceFallback": [
+    "This host did not report source coverage. Category values describe observed files only."
+  ],
+  "app.settings.storage.sourceHelp": [
+    "Coverage includes only host-selected, owner-approved data. Unavailable and incomplete sources have unknown byte totals; measured zero is shown only for inspected sources."
+  ],
+  "app.settings.storage.sourcePartial": [
+    "Incomplete coverage"
+  ],
+  "app.settings.storage.sourceProtected": [
+    "Protected"
+  ],
+  "app.settings.storage.sourceStatus": [
+    "Coverage status"
+  ],
+  "app.settings.storage.speechModels": [
+    "Speech models"
+  ],
+  "app.settings.storage.stale": [
+    "Refresh failed. The previous snapshot remains visible and is outdated. Retry to get a new observation."
+  ],
+  "app.settings.storage.tenantData": [
+    "Tenant data"
+  ],
+  "app.settings.storage.tenantIsolation": [
+    "Unavailable: tenant isolation is not established; no scan was attempted."
+  ],
+  "app.settings.storage.timeLimit": [
+    "Scan time limit reached"
+  ],
+  "app.settings.storage.title": [
+    "Storage & Cleanup"
+  ],
+  "app.settings.storage.toolOutput": [
+    "Tool output"
+  ],
+  "app.settings.storage.transient": [
+    "Transient"
+  ],
+  "app.settings.storage.unapprovedRoots": [
+    "Unapproved storage areas"
+  ],
+  "app.settings.storage.unattributedExcluded": [
+    "Partial provenance coverage: other timelines, orphaned and unattributed data are excluded."
+  ],
+  "app.settings.storage.unavailable": [
+    "Unavailable"
+  ],
+  "app.settings.storage.unknown": [
+    "Unknown"
+  ],
+  "app.settings.storage.unknownProducer": [
+    "No registered producer"
+  ],
+  "app.settings.storage.unreadable": [
+    "Metadata could not be read"
+  ],
+  "app.settings.storage.unsafeRoot": [
+    "Unsafe root skipped"
+  ],
+  "app.settings.storage.unsupportedType": [
+    "Unsupported file type skipped"
+  ],
+  "app.settings.storage.withinRetention": [
+    "Within retention period"
+  ],
   "app.settings.system": [
     "System"
   ],

@@ -2,6 +2,7 @@ import { type AiMessage, AiMessageSchema } from "@agent-harness/core";
 import { FileIngestState, newSessionFile } from "../records";
 import type { Session } from "../records";
 import type { SessionEnv } from "./Support";
+import { fenceBlobReference } from "./BlobOwnership";
 
 type Json = unknown;
 
@@ -41,6 +42,7 @@ export class FileCopies {
         createdBy: this.createdBy,
         ...this.ingestOf(row),
       });
+      await fenceBlobReference(this.env.uow, { tenant: made.tenant, sha256: made.sha256, storeKey: made.storeKey });
       await this.env.uow.sessionFiles.add(made);
       copy = made.id;
     }

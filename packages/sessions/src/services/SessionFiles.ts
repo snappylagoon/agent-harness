@@ -8,6 +8,7 @@ import { newSessionFile } from "../records";
 import type { Session, SessionFile } from "../records";
 import { filesAllow, filesPolicy } from "../SettingsLadder";
 import { sessionConfigOf } from "./SessionSettings";
+import { stageBlobBytes, registerBlobWriter, publishBlobWriter, settleBlobWriterFailure } from "./BlobOwnership";
 import { ingestStateAtAttach } from "./SessionFileIngest";
 import { sanitizedFileName, storedMediaType } from "./SessionFileName";
 import { loadSession } from "./Support";
@@ -29,6 +30,11 @@ export function requireFileStore(env: SessionEnv): NonNullable<SessionEnv["files
 }
 
 export async function attachFile(env: SessionEnv, input: AttachFileInput): Promise<SessionFile> {
+  const finish = env.beginCleanupActivity?.();
+  try { return await attachOwnedFile(env, input); } finally { finish?.(); }
+}
+
+async function attachOwnedFile(env: SessionEnv, input: AttachFileInput): Promise<SessionFile> {
   const store = requireFileStore(env);
   const session = await loadSession(env, input.sessionId, input.caller, { action: SessionAction.Run });
   const policy = filesPolicy(await sessionConfigOf(env, session));
@@ -43,23 +49,38 @@ export async function attachFile(env: SessionEnv, input: AttachFileInput): Promi
     throw new SessionRefused(AiErrorCode.FileLimitReached, `this session already has ${policy.maxPerSession} files`, { maxPerSession: policy.maxPerSession });
   }
   await env.uow.commit();
-  const blob = await store.put({ tenant: session.tenant, data: input.data, maxBytes: Math.min(policy.maxBytes, DEFAULT_FILE_MAX_BYTES) }).catch((error: unknown) => {
+  const staged = await stageBlobBytes({ tenant: session.tenant, data: input.data, maxBytes: Math.min(policy.maxBytes, DEFAULT_FILE_MAX_BYTES) }).catch((error: unknown) => {
     throw error instanceof FileStoreError && error.code === "too_large" ? tooLarge(policy.maxBytes) : error;
   });
-  const file = newSessionFile({
-    tenant: session.tenant,
-    sessionId: session.id,
-    name: sanitizedFileName(input.name),
-    mediaType,
-    bytes: blob.bytes,
-    sha256: blob.sha256,
-    storeKey: blob.key,
-    createdBy: input.caller.id,
-    ingestState: ingestStateAtAttach(env, policy, mediaType),
+  const write = await registerBlobWriter(env.uow, store, { tenant: session.tenant, data: staged.data, sha256: staged.sha256 }, "attachment:" + session.id);
+  await env.uow.commit();
+  const blob = await store.put({ tenant: session.tenant, data: staged.data, sha256: staged.sha256, maxBytes: Math.min(policy.maxBytes, DEFAULT_FILE_MAX_BYTES), cleanupOwnership: { authorityId: write.authorityId, generationId: write.generation } }).catch(async (error: unknown) => {
+    await settleBlobWriterFailure(env.uow, write, { kind: "put_failed", error });
+    throw error instanceof FileStoreError && error.code === "too_large" ? tooLarge(policy.maxBytes) : error;
   });
-  await env.uow.sessionFiles.add(file);
-  emitFileChanged(env, file, "attached");
-  return file;
+  try {
+    const file = newSessionFile({
+      tenant: session.tenant,
+      sessionId: session.id,
+      name: sanitizedFileName(input.name),
+      mediaType,
+      bytes: blob.bytes,
+      sha256: blob.sha256,
+      storeKey: blob.key,
+      createdBy: input.caller.id,
+      ingestState: ingestStateAtAttach(env, policy, mediaType),
+    });
+    await loadSession(env, session.id, input.caller, { action: SessionAction.Run });
+    await env.uow.sessionFiles.add(file);
+    await publishBlobWriter(env.uow, write, blob);
+    emitFileChanged(env, file, "attached");
+    return file;
+  } catch (error) {
+    try { await env.uow.rollback(); }
+    catch (rollbackError) { throw new AggregateError([error, rollbackError], "attachment publication rollback is unconfirmed; writer remains fenced"); }
+    await settleBlobWriterFailure(env.uow, write, { kind: "publication_rolled_back", result: blob });
+    throw error;
+  }
 }
 
 function tooLarge(maxBytes: number): SessionRefused {

@@ -10,7 +10,8 @@ import type { IHost } from "@agent-harness/host";
 import { OwnerOnly } from "@agent-harness/sessions/Access";
 import { LocalFileStore, S3FileStore } from "@agent-harness/sessions/FileStores";
 import type { IFileStore } from "@agent-harness/sessions/FileStores";
-import { minioServer } from "../db/MinIO";
+import { minioServer, versionedMinioBucket } from "../db/MinIO";
+import { newPrivateLocalRoot } from "../files/LocalPrivateRoot";
 
 
 const ann = AiCallerSchema.parse({ id: "ann" });
@@ -60,7 +61,7 @@ afterEach(async () => {
 });
 
 describe("files through the host (local store)", () => {
-  const local = (): LocalFileStore => new LocalFileStore({ directory: folder() });
+  const local = (): LocalFileStore => new LocalFileStore({ directory: newPrivateLocalRoot("host-local-", dir => dirs.push(dir)) });
 
   test("attach, list, read with a range, delete", async () => {
     const host = await open(local());
@@ -141,10 +142,12 @@ describe("files through the host (local store)", () => {
 const server = await minioServer();
 afterAll(async () => await server?.stop());
 
+const versionedBucket = server === null ? null : await versionedMinioBucket(server);
+
 describe.skipIf(server === null)("files through the host (s3 store)", () => {
-  test("attach, read, delete and collect", async () => {
+  test.skipIf(versionedBucket === null)("attach, read, delete and physically release a versioned object", async () => {
     const store = new S3FileStore({
-      bucket: server!.bucket,
+      bucket: versionedBucket!,
       endpoint: server!.endpoint,
       region: "us-east-1",
       accessKeyId: server!.accessKeyId,
@@ -157,5 +160,17 @@ describe.skipIf(server === null)("files through the host (s3 store)", () => {
     await host.deleteFile({ caller: ann, fileId: file.id });
     expect(await host.collectFiles()).toMatchObject({ released: 1 });
     expect(await store.head("acme", file.storeKey)).toBeNull();
+  });
+
+  test.skipIf(server === null || server.image === "external")("unversioned objects remain after their logical reference is deleted", async () => {
+    const store = new S3FileStore({ ...server!, region: "us-east-1", prefix: "host-unversioned/" });
+    const host = await open(store);
+    const id = await session(host, "acme");
+    const file = await attach(host, id, "unversioned retention");
+    await host.deleteFile({ caller: ann, fileId: file.id });
+    expect(await host.collectFiles()).toMatchObject({ released: 0, rowsPurged: 0 });
+    expect(await host.listFiles({ caller: ann, sessionId: id })).toEqual([]);
+    expect(await store.head("acme", file.storeKey)).toEqual({ bytes: bytes("unversioned retention").byteLength });
+    expect(await text((await store.get("acme", file.storeKey))!)).toBe("unversioned retention");
   });
 });

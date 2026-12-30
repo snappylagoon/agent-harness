@@ -1,3 +1,4 @@
+import { recordSessionTraceStore } from "./SessionTraceCleanup";
 
 import { messageInputTokens } from "@agent-harness/core/PromptTokens";
 import { resultBudget } from "./ResultBudget";
@@ -182,7 +183,8 @@ export async function* executeClaimed(
   const resumed = sessionTurnResuming(turn);
   let attempt = resumed ? 2 : 1;
   let span: SessionTurnTrace | null = null;
-  if (env.trace !== null) {
+  const trace = env.trace;
+  if (trace !== null) {
     attempt = (await uow.traces.ofTurn(turn.id)).length + 1;
     span = newSessionTurnTrace({
       sessionId: session.id,
@@ -192,6 +194,7 @@ export async function* executeClaimed(
       format: TRACE_FORMAT,
       startedAt: turn.startedAt ?? env.clock.now(),
     });
+    await recordSessionTraceStore(env, session.id, trace);
     await uow.traces.add(span);
   }
   await uow.turns.save(turn);
@@ -206,7 +209,7 @@ export async function* executeClaimed(
   let services: ReturnType<typeof turnServices> | null = null;
   let releaseUnit: (() => void) | null = null;
   const tracer: TraceWriter | null =
-    env.trace !== null && traceSettings(env.trace).write && span !== null ? traceWriterFor(env.trace, span.blobRef) : null;
+    trace !== null && traceSettings(trace).write && span !== null ? traceWriterFor(trace, span.blobRef) : null;
   const spanId = span !== null ? span.id : null;
   const publish = env.feed !== null ? env.feed.publisher(turnId) : null;
   const hookEvents = env.hooks !== null ? new SessionHookEvents() : null;

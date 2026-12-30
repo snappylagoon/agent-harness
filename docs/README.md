@@ -31,6 +31,7 @@ Plans, decision records, investigations and dated reports are not here: they liv
 | [SUBSCRIPTION_HARNESSES.md](SUBSCRIPTION_HARNESSES.md) | The four subscription harnesses on the person's own login: ids, login commands, Sign in from Settings, the policy rules, picking a harness, models, troubleshooting, pending live gates |
 | [ACP.md](ACP.md) | Agent Client Protocol: the verified method table, how `agha acp` works, editor settings for Zed and JetBrains, test with the fake peer |
 | [AGENT_SESSIONS.md](AGENT_SESSIONS.md) | Sessions, timelines, turns, branching, regenerate, feedback, tenancy |
+| [SESSION_TRACE_CLEANUP.md](SESSION_TRACE_CLEANUP.md) | Deferred session JSONL cleanup, durable ownership, retry bounds and the disabled automatic purge gate |
 | [TIMERS.md](TIMERS.md) | Stored timers (`at`, `every`, `cron`) that wake a session with the variables of `agent_wake` |
 | [APP_REBUILD.md](APP_REBUILD.md) | "Rebuild the app" in the command palette: a detached runner builds `dev` in a second slot, then swaps the running app |
 | [JOBS_AND_SUBAGENT_SESSIONS.md](JOBS_AND_SUBAGENT_SESSIONS.md) | Background jobs, and sub-agents that run in sessions of their own |
@@ -56,10 +57,13 @@ Plans, decision records, investigations and dated reports are not here: they liv
 | [PROJECTS.md](PROJECTS.md) | The projects base: what a project is (one or many repos, a folder of its own), the projects folder setting, repos by path and by url, git detection and forge recognition, binding to sessions, workspaces and worktrees, people and access, and its methods, CLI commands and app screen |
 | [FORGES.md](FORGES.md) | Forges, pull requests and issues: the provider interfaces (transport, change request provider, issue tracker, registry, capabilities, error codes, cursor paging), admission of `gh` children (forge class, priority, abort and kill), the cache, the watcher, the `forge.*` events, the read-only issues (`git.issues.*`, Start session, `issue:` pill), the client state, and how to add GitLab, Linear or Jira with the conformance suite |
 | [ISSUES.md](ISSUES.md) | Issues (the app's tasks): the tables, the states and the transition table, boards as queries, compare-and-set, access, and the `issues.*` methods |
+| [storage-inventory/README.md](storage-inventory/README.md) | Bounded read-only storage inventory, producer registry, path-free Settings summaries and SDK contract |
+| [storage-inventory/UI.md](storage-inventory/UI.md) | Settings Storage & Cleanup preview, request lifecycle, localization and Astra verification handoff |
 | [HOST.md](HOST.md) | `createHost`, the seams, the supervised loops |
 | [PROTOCOL.md](PROTOCOL.md) | The protocol package: the 301 methods as zod schemas, the wire rules and the error table, the WebSocket messages and the feed, the case mapping, scopes, the generated OpenAPI and JSON Schema, how to add a method |
 | [LOGGING.md](LOGGING.md) | The host log (`<data>/logs/host.log`): the kinds and thresholds, the vitals (loop lag, memory, slow requests), crash handlers, the sidecar console and stderr files, the app's `client.log` reports |
 | [COMPILED_BUILD.md](COMPILED_BUILD.md) | The host in one executable (`bun build --compile`): the `modules` and `workerUrl` options, the extractor worker entry, `scripts/BuildSidecar.ts`, the check |
+| [COMPILED_DACL_PROBE.md](COMPILED_DACL_PROBE.md) | Opt-in Windows compiled embedded DACL asset probe: in-memory descriptors, Unicode stdin, process bounds and verification limits |
 | [BUNDLE_CONTRACT.md](BUNDLE_CONTRACT.md) | The rules for code that runs in the packaged app (executable or script bundle): module map, loader-safe options, the worker registry, child processes, how to prove it in a bundle; the guards |
 | [SCRIPT_RUNNER.md](SCRIPT_RUNNER.md) | The script runner (`@agent-harness/script-runner`): the three runtimes and how each is found, `runtime_missing`, the stdin/stdout contract, limits, the environment allow-list, the run states |
 | [DICTATION.md](DICTATION.md) | Dictation: the path from the microphone to text through the transcription client, the local binding and the bundled engine, the pinned model, the destination and consent states, remote addresses, errors, platforms, the device gates still open and the live proof |

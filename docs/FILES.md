@@ -33,11 +33,33 @@ A blob is `<tenant>/<aa>/<bb>/<sha256>`, `aa` and `bb` being the first two byte 
 
 ## Adapters
 
-- **`LocalFileStore({ directory })`**: writes to `<directory>/.tmp/<id>` while hashing, then renames into place; the temporary file is removed on any failure. Paths come from validated segments only. A rename onto an existing file (`EEXIST`, or `EPERM` on Windows) is the dedupe case. Long Windows paths get the `\\?\` prefix.
-- **`S3FileStore({ bucket, endpoint?, region?, accessKeyId?, secretAccessKey?, prefix? })`**: Bun's native S3 client (`Bun.S3Client`), no extra dependency. S3 needs the name before the upload and the name is the hash, so a put reads the data into memory (up to `maxBytes`), hashes it, stats (for `existed`), then uploads. Ranges go through `slice`, `head` through `stat`, `presign` through the client with the expiry. A missing object is `null` or `false`.
+- **`LocalFileStore({ directory })`**: stages and flushes bounded bytes in `.tmp`, then uses a durable store-local SQLite owner shared by all instances. Admitted objects are linked exclusively into never-reused `.local-blobs/objects/<objectId>/blob` paths; canonical tenant/hash keys resolve through the mapping. Unowned puts and existing canonical files remain legacy data and stay readable. Same-authority puts deduplicate; foreign or unverified ownership is retained. Exact canonical keys and physical path containment are checked, including legacy fallback. Owned cleanup requires verified private POSIX ownership/modes or a fresh Windows native owner/DACL check, plus hard links and reliable SQLite locking/sync. Windows verification is read-only and refuses unprovisioned private roots, unsupported ACLs, reparse points, unsafe ancestors, remote volumes and non-NTFS filesystems; it never changes ACLs. See [SESSION_TRACE_CLEANUP.md](SESSION_TRACE_CLEANUP.md) for proof, crash and replacement rules.
+- **`S3FileStore({ bucket, endpoint?, region?, accessKeyId?, secretAccessKey?, sessionToken?, credentials?, prefix? })`**: bounded in-memory hashing before upload. Smithy signs PUT, ownership coordination and exact-version DELETE requests; Bun's native S3 client still serves reads, ranges (`slice`), `head` (`stat`) and presigned URLs. Canonical tenant/hash keys and tenant deduplication are unchanged. `credentials` may asynchronously return access key, secret key and optional session token; explicit options take precedence, followed by that provider, then the usual S3/AWS environment defaults. Credentials are never part of cleanup identity. See the S3 ownership rules below.
 - **`MemoryFileStore()`**: a map per tenant, for tests of other pieces.
 
 The adapters are not in a public entry; a program gives the host a store (`createHost({ files })`: an instance, or the options of a `files` row).
+
+### S3 version ownership
+
+A successful object PUT may return `x-amz-version-id`. Only that response can create a cleanup proof: `{ backendIdentity, authorityId, generationId, objectId }`, where `objectId` is the exact nonempty, non-`null` version ID. HEAD can compare a current version against an existing proof; it can never create one. Legacy objects, missing/null version IDs and uncertain writes stay retained. An invalid or implicit namespace cannot create a proof.
+
+Each canonical key has a durable `.blob-ownership/<tenant>/<aa>/<bb>/<sha256>` record inside the configured prefix. Conditional PUT (`If-None-Match: *` or `If-Match: <ETag>`) updates it, with a fresh revision to prevent ETag reuse. This record coordinates independent application databases sharing the bucket/prefix; a database-local reference count alone cannot authorize S3 cleanup.
+
+| Current state and event | Result |
+|---|---|
+| Absent/deleted, object absent, admitted write | Claim writing before exclusive object PUT; successful version receipt becomes owned |
+| Owned, matching authority/generation and current version | Deduplicate with the persisted original PUT proof |
+| Owned, foreign/unadmitted writer or changed current version | Permanently retain before returning a deduplicated reference |
+| Retained | Reads and deduplication continue, no cleanup proof |
+| Owned, matching exact proof and delete claim CAS succeeds | Fence writers as deleting; DELETE uses only `?versionId=<objectId>`; acknowledge deleted |
+| Writing/deleting observed by a competing writer | Retry up to eight observations with bounded backoff; exhaustion fails before upload and releases only that caller's database writer token |
+| Upload/delete explicitly rejected or locally proven unsent | Restore the prior safe state only by CAS against the exact installed claim ETag; absent upload state restores to a durable deleted tombstone |
+| Recovery ETag lost, recovery acknowledgement uncertain, or native completion ambiguous | Preserve the fence; never overwrite another revision |
+| Writing/deleting after crash or uncertain completion | Block new admissions; retain for explicit recovery; never expire by time |
+
+Ownership records are not removed by blob cleanup. All application writers in a managed namespace must use this adapter. The application needs GET/PUT permission for the reserved ownership prefix and `DeleteObjectVersion` for owned blob versions. Bucket policy must protect ownership records from external deletion/rewriting and require a service with strongly consistent reads, immutable version IDs and correct conditional PUT semantics. External administrators can invalidate these guarantees. Ordinary explicit `delete()` retains its original manual-delete semantics; the collector uses only `deleteOwned()`. Versioning suspension yields unowned/null-version writes, never fallback unversioned cleanup. A replaced current version is never deleted by an older proof.
+
+Native signed requests have a 30-second transport timeout, no redirects and no automatic retries; ownership CAS contention is bounded at eight attempts. A transport timeout does not prove remote cancellation. Uncertain writing/deleting records intentionally block reuse until explicit recovery. An endpoint must be an HTTP(S) origin. Prefixes are either empty or slash-terminated ASCII URL-unreserved segments: empty/dot/dot-dot segments, backslashes, encoded punctuation, and the reserved `.blob-ownership` segment are refused before stream or storage I/O. This prevents distinct ownership records from controlling one physical key. Only trusted preparation failures and explicit rejection responses (400/401/403/404/405/409/412/429) prove native noncompletion; network errors, 5xx and errors after successful native I/O do not. The existing `cleanupWriteFailureSettled` hook feeds durable writer settlement; no shared ownership interface changes are needed. No new SDK dependency is fetched: the implementation uses the existing locked `@smithy/signature-v4` 5.7.5 and `@smithy/core` 3.41.1 (`transport` and `serde` subpaths); both are declared directly, at those exact versions, by the sessions manifest and its lockfile workspace entry. No installation/build validation was performed for this follow-up.
 
 ## The contract test
 
@@ -51,7 +73,7 @@ The adapters are not in a public entry; a program gives the host a store (`creat
 - a bounded wait for health (60 s), printing `STALE: ...` and failing on a hang;
 - the container is removed when the tests end and when the process exits, even after a failure; no other container is touched.
 
-`S3_TEST_URL=http://access:secret@host:port/bucket` uses a server that is already running (the bucket must exist). With neither Docker nor the URL the S3 tests are skipped with a warning.
+`S3_TEST_URL=http://access:secret@host:port/bucket` uses a server that is already running (the bucket must exist). With neither Docker nor the URL the S3 tests are skipped with a warning. The versioned ownership cases create and enable a separate bucket only in the disposable MinIO container, never in an external bucket; container teardown removes its versions. The existing bucket exercises unversioned retention. Focused in-memory ownership and signer fixtures do not open sockets.
 
 ## The service layer
 
@@ -77,23 +99,23 @@ Refusals (codes in `AiErrorCode`, `core/src/ErrorCodes.ts`):
 
 The limits are `filesPolicy` of the session type's stored settings. A media type is looked up in the media registry (case, parameters such as `; charset=` and aliases are normalised: `TEXT/Plain; charset=utf-8` is `text/plain`); one the registry does not know is stored as `application/octet-stream`, which is then checked against `allowedTypes` like any type. The name is for display: control characters are removed, `/` and `\` become `_`, it is cut to 255 characters, and a name that is empty or only dots becomes `file`.
 
-### Blob first, row second, and the one orphan
+### Blob storage and reference publication
 
-`attachFile` reads and checks first (nothing is written), puts the blob in the store, and then adds the row. No row lock is held across the store call. The put is idempotent (same bytes, same key), so an attach that failed after the put and is repeated finds the blob. If the row insert fails the blob stays: the port cannot list blobs, so a blob that never got a row is **the one orphan** nothing collects. It costs space only: nothing refers to it. The count check and the insert are not one atomic step, so two attaches racing at `maxPerSession - 1` may both pass.
+`attachFile` validates, stages bounded bytes and commits its writer claim before store I/O, then publishes the reference and removes the writer in one transaction. No row lock is held across put. A proven put failure or confirmed publication rollback records a durable terminal fact for bounded reconciliation and orphan cleanup; uncertain commits or rollbacks retain the writer. Two attaches racing at `maxPerSession - 1` can still both pass the count check.
 
 ### The lifecycle of a blob and the collector
 
-A blob belongs to a tenant and is shared by every row of the tenant with the same bytes (same `sha256`). It goes when no **live** row references it (`countRefs` is 0):
+A blob belongs to a tenant and is shared by every row of the tenant with the same bytes (same `sha256`). Last-reference cleanup requires both a durable ownership claim and backend-native conditional deletion of the exact object. Memory implements this fence; Local implements it for admitted immutable objects with durable native coordination. Local legacy/unproven objects and unversioned or unverified S3 objects remain retained. A reference count or namespace identity alone cannot authorize deletion.
 
 - **`deleteSessionFile`** marks the row; it stops counting at once. The blob stays.
-- **`collectFileBlobs(env, { limit })`** takes `unreferenced(limit)`, re-checks `countRefs`, deletes each blob from the store, then removes the rows of the blobs that are gone (`purgeByBlob(tenant, storeKey)`). It returns `{ examined, released, kept, rowsPurged, failed }`. Reads come first, then the store calls, then the writes, so no write is open across a store call. Running it twice, or from two processes, is harmless: the second finds nothing, or deletes a blob that is not there (not an error). A store failure leaves the blob and its rows for the next run, is logged and listed in `failed`; the pass goes on.
-- **`releaseFileBlobs(env, handles)`** takes the `fileBlobs` that `deleteSession` returns. The commit belongs to the caller, so the caller calls it after the commit (`host.deleteSession` does); each blob is deleted only if no live row references it. With no store, both do nothing.
+- **`collectFileBlobs(env, { limit })`** attempts at most 64 due intents. It claims the canonical blob exclusively, checks every reference class while publishers are fenced, commits before conditional store I/O, and acknowledges the same generation by version. Durable ticket rotation and keyset discovery prevent blocked oldest candidates from starving later work. It returns `{ examined, released, kept, rowsPurged, failed }`.
+- **`releaseFileBlobs(env, handles)`** records durable intent and uses that same collector for immediate release, capture cleanup and retry. With no store, both do nothing.
 
-A race the design accepts: an attach of the same bytes that lands between the collector's re-check and its delete finds the blob (`existed`) and then loses it. Its row then reads as `file_not_found` (and is logged) until the file is attached again.
+Writers stage bounded bytes, register before put, and hold their durable claim through actual completion and reference publication. Proven put failure or confirmed publication rollback creates a terminal settlement record; ambiguous operations keep their tokens. Branches fence publication without put. Creation captures stable nonsecret local/S3/memory identity; unverified legacy bytes, changed stores, mismatched keys and uncertain crashed operations remain retained. A deleting generation cannot be reused until actual completion is acknowledged. Session deletion records intents before removing attachment rows and returns while another attachment is blocked. Known completed generations can be acknowledged after restart without repeating deletion. Uncertain operations never expire by time alone. See [SESSION_TRACE_CLEANUP.md](SESSION_TRACE_CLEANUP.md).
 
 ## Through the host
 
-`host.attach`, `host.listFiles`, `host.readFile` (`{ caller, fileId, range? }`, returns `{ file, stream }`) and `host.deleteFile` are the services in a unit of their own, committed; `host.deleteSession` deletes the session and then releases its blobs (the trace prefixes it returns are still the caller's to remove); `host.collectFiles(limit?)` is one collection now. `host.start()` runs the collector (`loops.files`, default every 600 s, 100 blobs a tick) when a store is mounted. `host.doctor()` shows the store, its limits and the collector's interval, and warns when a store is mounted and the loop is off. See docs/HOST.md.
+`host.attach`, `host.listFiles`, `host.readFile` (`{ caller, fileId, range? }`, returns `{ file, stream }`) and `host.deleteFile` are the services in a unit of their own, committed; `host.deleteSession` deletes the session, records durable blob cleanup and releases verified last-reference blobs after commit while retaining trace files; `host.collectFiles(limit?)` is one collection now. `host.start()` runs the collector (`loops.files`, default every 600 s, configured batch 100 with at most 64 attempts per pass) when a store is mounted. `host.doctor()` shows the store, its limits and the collector's interval, and warns when a store is mounted and the loop is off. See docs/HOST.md.
 
 # A file in a message
 

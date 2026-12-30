@@ -1,4 +1,6 @@
 import { spawnSync } from "node:child_process";
+import { randomUUID } from "node:crypto";
+import { S3Requests, s3Failure } from "@agent-harness/sessions/files/S3Requests";
 import { createServer } from "node:net";
 
 import { HARNESS_NAME } from "@agent-harness/core/Identity";
@@ -162,4 +164,22 @@ function sharedServer(): Promise<MinioServer | null> {
     }
   })();
   return started;
+}
+
+/** Only disposable MinIO: never change versioning on a person's external bucket.
+ * The owning server fixture removes the whole task container, including versions. */
+export async function versionedMinioBucket(server: MinioServer): Promise<string | null> {
+  if (!server.image.startsWith("minio/")) return null;
+  const bucket = `files-versioned-${randomUUID()}`;
+  const requests = new S3Requests({ ...server, bucket, region: "us-east-1" });
+  const created = await requests.request("PUT", null);
+  await created.body?.cancel();
+  if (!created.ok) throw s3Failure(created);
+  const enabled = await requests.request("PUT", null, {
+    query: { versioning: "" }, headers: { "content-type": "application/xml" },
+    body: '<VersioningConfiguration xmlns="http://s3.amazonaws.com/doc/2006-03-01/"><Status>Enabled</Status></VersioningConfiguration>',
+  });
+  await enabled.body?.cancel();
+  if (!enabled.ok) throw s3Failure(enabled);
+  return bucket;
 }

@@ -1,6 +1,6 @@
 import { cn } from "cn";
 import { CheckIcon, ChevronDownIcon, ListIcon, SearchIcon, StarIcon } from "lucide-react";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { KeyboardEvent, ReactNode, RefObject } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -92,6 +92,7 @@ export function labelOf(entries: readonly ModelEntry[], value: string, emptyLabe
 }
 
 export function ModelPicker({ entries: choices, value, onChange, emptyLabel, defaultAddress, filter, reasoning, pinned, disabled, ariaLabel = "Choose model", id, variant = "field", storageKey }: ModelPickerProps) {
+  const addressDescriptionId = useId();
   const offerings = useOfferings();
   const entries = useMemo(() => choices ?? (offerings.data ?? []).map(entryOf), [choices, offerings.data]);
   const input = useRef<HTMLInputElement>(null);
@@ -102,6 +103,7 @@ export function ModelPicker({ entries: choices, value, onChange, emptyLabel, def
   const entry = entries.find((one) => one.address === effective);
   const effort = reasoning === undefined ? "" : carryEffort(entry, reasoning.value);
   const title = [shown.text, effort === "" ? "" : effortLabel(effort, entry?.groupId.startsWith("harness:"))].filter(Boolean).join(" ");
+  const addressDescription = [effective, effort === "" ? "" : effortLabel(effort, entry?.groupId.startsWith("harness:"))].filter(Boolean).join(" ");
   const marked = defaultAddress !== undefined && effective === defaultAddress;
   const keyed = storageKey ?? (variant === "field" ? FIELD_STORAGE_KEY : undefined);
   const content = (onChoose: (address: string) => void, kind: "popover" | "field") => (
@@ -119,7 +121,8 @@ export function ModelPicker({ entries: choices, value, onChange, emptyLabel, def
   if (variant === "popover") {
     return (
       <Popover open={open} onOpenChange={setOpen}>
-        <PopoverTrigger render={<Button type="button" variant="outline" id={id} aria-label={ariaLabel} disabled={disabled} className="w-full min-w-0 justify-start" />}>{face}</PopoverTrigger>
+        <span id={addressDescriptionId} hidden>{addressDescription}</span>
+        <PopoverTrigger render={<Button type="button" variant="outline" id={id} aria-label={ariaLabel} aria-describedby={effective === "" ? undefined : addressDescriptionId} disabled={disabled} className="w-full min-w-0 justify-start" />}>{face}</PopoverTrigger>
         <PopoverContent align="start" initialFocus={input} className="w-[min(30rem,calc(100vw-2rem))] gap-0 overflow-hidden p-0">
           {content((address) => {
             onChange(address);
@@ -135,9 +138,10 @@ export function ModelPicker({ entries: choices, value, onChange, emptyLabel, def
   };
   return (
     <div className="flex w-full min-w-0 flex-col gap-1.5">
-      <Button ref={trigger} type="button" variant="outline" id={id} aria-label={ariaLabel} aria-expanded={open} disabled={disabled} className="w-full min-w-0 justify-start" onClick={() => setOpen(!open)}>
+      <Button ref={trigger} type="button" variant="outline" id={id} aria-label={ariaLabel} aria-describedby={effective === "" ? undefined : addressDescriptionId} aria-expanded={open} disabled={disabled} className="w-full min-w-0 justify-start" onClick={() => setOpen(!open)}>
         {face}
       </Button>
+      <span id={addressDescriptionId} hidden>{addressDescription}</span>
       {open ? (
         <InlinePanel onClose={close}>
           {content((address) => {
@@ -151,6 +155,7 @@ export function ModelPicker({ entries: choices, value, onChange, emptyLabel, def
 }
 
 export function ModelList({ input, entries: all, value, onChoose, emptyLabel, defaultAddress, filter, reasoning, pinned, variant = "popover", storageKey }: ModelListProps) {
+  const addressDescriptionId = useId();
   const entries = useMemo(() => (filter === undefined ? all : all.filter(filter)), [all, filter]);
   const groups = useMemo(() => chipGroups(entries), [entries]);
   const field = variant === "field";
@@ -299,6 +304,7 @@ export function ModelList({ input, entries: all, value, onChoose, emptyLabel, de
                 <ul className="flex flex-col gap-0.5 pt-1">
                   {group.entries.map((entry) => {
                     const index = position++;
+                    const addressId = `${addressDescriptionId}-${index}`;
                     const chosen = entry.address === value;
                     const starred = favorites.includes(entry.address);
                     const action = starred ? "Remove from favorites" : "Add to favorites";
@@ -307,6 +313,7 @@ export function ModelList({ input, entries: all, value, onChoose, emptyLabel, de
                         <button
                           type="button"
                           data-row
+                          aria-describedby={addressId}
                           aria-current={chosen || undefined}
                           aria-keyshortcuts={index < SHORTCUT_COUNT ? `Control+${index + 1}` : undefined}
                           onClick={() => pick(entry)}
@@ -315,7 +322,7 @@ export function ModelList({ input, entries: all, value, onChoose, emptyLabel, de
                           <AiMark name={entry.name} {...iconOf(entry, entry.address)} scope={AiIconScope.Lab} />
                           <span className="min-w-0 flex-1">
                             <span className="flex items-center gap-2"><span className="truncate">{entry.name}</span>{entry.address === defaultAddress ? <DefaultMark variant="text" /> : null}</span>
-                            {field ? <span className="block truncate text-xs text-muted-foreground">{entry.address}</span> : null}
+                            <span id={addressId} hidden={!field} className={field ? "block truncate text-xs text-muted-foreground" : undefined}>{entry.address}</span>
                             <LimitsView limits={entry.limits} compact />
                           </span>
                           {chosen ? <CheckIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" /> : null}

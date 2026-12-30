@@ -27,7 +27,8 @@ export interface ISessionFiles {
 
   deleteForSession(sessionId: string): Promise<SessionFileBlob[]>;
 
-  unreferenced(limit: number): Promise<SessionFileBlob[]>;
+  /** Lexicographic keyset paging; absent cursor starts the next discovery cycle. */
+  unreferenced(limit: number, after?: SessionFileBlob): Promise<SessionFileBlob[]>;
 
   purgeByBlob(tenant: string, storeKey: string): Promise<number>;
 

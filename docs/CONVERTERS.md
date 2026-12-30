@@ -24,8 +24,8 @@ error mapping and Harness pricing continue through their existing owners.
 
 ## Shared AI runtime (opt-in)
 
-Harness consumes the versioned `@snappylagoon/ai` 0.2.1 archive from
-`vendor/snappylagoon-ai-0.2.1.tgz`. The adjacent JSON provenance records its
+Harness selects the versioned `@snappylagoon/ai` 0.2.2 archive from
+`vendor/snappylagoon-ai-0.2.2.tgz`. The adjacent JSON provenance records its
 source commit and measured SHA-256. Core declares the local archive as a runtime
 dependency; the root declares it for tooling. Neither resolves a sibling checkout.
 Usage normalization above is the default across the existing converters.
@@ -86,11 +86,25 @@ cancellation remains unchanged.
 Terminal errors carry assembled partial text, reasoning and complete valid tool
 calls in `partial`. Incomplete tool JSON is omitted without inventing tool input.
 Observed `native_finish_reason` or `finish_reason` remains in the error's
-`providerStopReason` and in terminal streaming piece metadata. Raw SSE reads may
+`providerStopReason` and in terminal streaming piece metadata. The normalized
+`message_stop` delta, assembled `AiTurn` and shared nonstream binding result also
+retain this optional raw reason (for example `eos`). Normalized `stopReason`
+classification is unchanged; an absent native reason is not invented. Raw SSE reads may
 contain several events; later stop details are published with the public terminal
 event and never attached to preceding text/tool deltas. An unknown finish remains
 an error with its raw reason. Partial output is never a successful completion or
-a tool-execution request.
+a tool-execution request. Nonstream conversion also retains a supplied raw reason
+on missing-choice, error-finish and malformed-tool-input errors; it omits the field
+when no reason was supplied.
+
+Context-window handling preserves an established API distinction. `fromChatResult`
+maps `length` plus `model_context_window_exceeded` to an `AiTurn` with
+`stopReason: ContextWindow`, retaining its message and usage for caller policy.
+The operations caller (`packages/core/src/operations/Call.ts`) explicitly translates that
+turn into `context_window_exceeded`. `StreamAssembler` returns the nonretryable
+request error directly instead. The explicit context-window cases in
+`tests/converters/Chat.test.ts` and `tests/core/GenerationResult.test.ts` establish
+these contracts; retaining native metadata does not change either classification.
 
 Cumulative usage is merged as snapshots, not added. Shared stream pieces, generated
 binding results, terminal `AiTurn` values and errors retain `usageSnapshot` with
@@ -120,7 +134,7 @@ The adapter does not expose embeddings, rerank, media jobs or model discovery.
 A JSON format request alone does not claim local validation of returned text.
 
 Default transport adoption still needs the richer input paths above and
-agreement on strict SSE content-type/terminator requirements. AI 0.2.1 requires
+agreement on strict SSE content-type/terminator requirements. The shared provider requires
 `text/event-stream`, a recognized finish reason and `[DONE]`; missing terminators
 and unknown finish reasons fail explicitly. SharedAi emits a canceled error on
 caller abort while legacy HTTP streaming suppresses it. Generic shared-stream
@@ -136,8 +150,19 @@ keepalive, cancellation, late response, socket and cost cases.
 wait cancellation, observable-output fencing, partial messages and raw stop details.
 `tests/converters/SharedAiUsage.test.ts` covers partial/zero/cost-only snapshots on
 success, error and cancellation, observer delivery and single-count wire projection.
-AI 0.2.1 comes from source `97e26485cfefde11f5eba8057dcad834c0dbdd20`;
-its archive SHA-256 is `86ff24402d903be7bc163f904c608e27f79b630888a45eb9b67c4ede1544126e`.
+AI 0.2.2 comes from source `239c42a7c1ad303dc795d51d6e0e0dc2564d52b5`;
+its archive SHA-256 is `85f11f07f724b09f4a2b36caf3d4bbd8e73beaa6be5adc23f2c1a4d88144aa26`.
+The original adjacent provenance remains byte-for-byte unchanged, including
+`local candidate; independent verification pending`; package selection does not
+promote that status to a public release. The previous archives remain available.
+The independent Workspace Wave 12 run at `.cache/astra-w12-SwWfSn/run.log`
+reported packaged AI and both Harness/Genspire compatibility replays passing for
+these exact bytes. That result precedes this adoption and does not prove a fresh
+Harness dependency install, default production-route parity or full Golden.
+The two manifest references and four Bun lock entries now select 0.2.2, with
+SHA-512 integrity measured from the archive bytes. No install or lock regeneration
+ran during this preparation; frozen-lock validation and installed dependency
+refresh remain pending. Existing provider defaults are unchanged.
 The retry milestone is `409eea807dcb98bb3945c2572872e18b40d61a0a`.
 Independent replay remains required; no tests or builds ran during this adoption. During feature
 development the focused verifier can run from the Harness Git root:

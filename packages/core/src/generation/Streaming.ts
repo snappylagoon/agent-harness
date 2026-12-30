@@ -71,6 +71,7 @@ export const AiMessageStopSchema = z
   .strictObject({
     kind: z.literal("message_stop").default("message_stop"),
     stopReason: AiStopReasonSchema,
+    providerStopReason: z.string().min(1).optional(),
   })
   .readonly();
 export type AiMessageStop = z.infer<typeof AiMessageStopSchema>;
@@ -126,8 +127,8 @@ class Block {
 const AssemblyPhaseKind = { Open: "open", Stopped: "stopped", Finished: "finished", Failed: "failed" } as const;
 type AssemblyPhase =
   | { readonly kind: typeof AssemblyPhaseKind.Open }
-  | { readonly kind: typeof AssemblyPhaseKind.Stopped; readonly stopReason: AiStopReason }
-  | { readonly kind: typeof AssemblyPhaseKind.Finished; readonly stopReason: AiStopReason; readonly usage: AiUsage }
+  | { readonly kind: typeof AssemblyPhaseKind.Stopped; readonly stopReason: AiStopReason; readonly providerStopReason?: string }
+  | { readonly kind: typeof AssemblyPhaseKind.Finished; readonly stopReason: AiStopReason; readonly providerStopReason?: string; readonly usage: AiUsage }
   | { readonly kind: typeof AssemblyPhaseKind.Failed; readonly error: AiCallError };
 
 export class StreamAssembler {
@@ -212,14 +213,15 @@ export class StreamAssembler {
         break;
       }
       case "message_stop": {
-        this.phase = { kind: AssemblyPhaseKind.Stopped, stopReason: delta.stopReason };
+        this.phase = { kind: AssemblyPhaseKind.Stopped, stopReason: delta.stopReason,
+          ...(delta.providerStopReason === undefined ? {} : { providerStopReason: delta.providerStopReason }) };
         break;
       }
       case "usage": {
         if (this.phase.kind !== AssemblyPhaseKind.Stopped) {
           return this.outOfOrder("usage frame before message_stop");
         }
-        this.phase = { kind: AssemblyPhaseKind.Finished, stopReason: this.phase.stopReason, usage: delta.usage };
+        this.phase = { ...this.phase, kind: AssemblyPhaseKind.Finished, usage: delta.usage };
         break;
       }
       case "unrecognised": {
@@ -245,7 +247,7 @@ export class StreamAssembler {
       default:
         return assertNever(this.phase, "stream phase");
     }
-    const { stopReason, usage } = this.phase;
+    const { stopReason, usage, providerStopReason } = this.phase;
     if (stopReason === AiStopReason.ContextWindow) {
       return this.failWith(contextWindowExceeded(usage));
     }
@@ -274,6 +276,7 @@ export class StreamAssembler {
         }),
         stopReason,
         usage,
+        ...(providerStopReason === undefined ? {} : { providerStopReason }),
       });
     } catch (error) {
       if (error instanceof z.ZodError) {
@@ -383,7 +386,9 @@ export class StreamAssembler {
 
   private failWith(error: AiCallError): AiCallError {
     if (this.phase.kind !== AssemblyPhaseKind.Failed) {
-      this.phase = { kind: AssemblyPhaseKind.Failed, error };
+      const raw = this.phase.kind === AssemblyPhaseKind.Open ? undefined : this.phase.providerStopReason;
+      this.phase = { kind: AssemblyPhaseKind.Failed, error: raw === undefined || error.providerStopReason !== undefined
+        ? error : aiCallError({ ...error, providerStopReason: raw }) };
     }
     return this.phase.error;
   }

@@ -86,7 +86,13 @@ function step(state: PluginDataLifecycle, event: PluginDataLifecycleEvent): Plug
 
 const stateName = (state: PluginDataLifecycle): string => state.state;
 
+const CleanupPhase = { Open: "open", Closing: "closing", Closed: "closed" } as const;
+
 export class DataService extends Service implements IDataService {
+  private cleanupPhase: (typeof CleanupPhase)[keyof typeof CleanupPhase] = CleanupPhase.Open;
+  private readonly cleanupPending = new Set<Promise<void>>();
+  private readonly cleanupTimers = new Set<ReturnType<typeof setInterval>>();
+  private sweeping: Promise<number> | null = null;
   private readonly validator = dataBindings().createSchemaValidator();
   private readonly rate: WriteRate;
   private readonly defaults: BudgetLimits;
@@ -111,13 +117,15 @@ export class DataService extends Service implements IDataService {
       () => ((ctx as Context).get("files")?.store as IFileStore | undefined) ?? null,
       () => clock.now().getTime(),
       options.maxFileBytes,
+      () => this.beginCleanupActivity(),
     );
     const every = options.gcIntervalSeconds ?? DEFAULT_GC_INTERVAL_SECONDS;
     if (every > 0) {
       ctx.effect(() => {
         const timer = setInterval(() => void this.sweepFiles().catch(() => undefined), every * 1000);
         timer.unref?.();
-        return () => clearInterval(timer);
+        this.cleanupTimers.add(timer);
+        return () => this.disposeCleanup();
       });
     }
     this.defaults = {
@@ -128,13 +136,51 @@ export class DataService extends Service implements IDataService {
     (ctx as Context).effect(() => {
       const timer = setInterval(() => void this.pruneEvents().catch(() => undefined), EVENT_PRUNE_INTERVAL_MS);
       timer.unref();
-      return () => clearInterval(timer);
+      this.cleanupTimers.add(timer);
+      return () => this.disposeCleanup();
     });
   }
 
   private readonly now: () => Date;
 
-  async pruneEvents(): Promise<number> {
+  beginCleanupActivity(): () => void {
+    if (this.cleanupPhase !== CleanupPhase.Open) throw new Error("plugin data cleanup admission is closed");
+    let complete!: () => void;
+    const pending = new Promise<void>(resolve => { complete = resolve; });
+    this.cleanupPending.add(pending);
+    return () => { this.cleanupPending.delete(pending); complete(); };
+  }
+
+  beginCleanupShutdown(): void {
+    if (this.cleanupPhase !== CleanupPhase.Open) return;
+    this.cleanupPhase = CleanupPhase.Closing;
+    for (const timer of this.cleanupTimers) clearInterval(timer);
+    this.cleanupTimers.clear();
+  }
+
+  async closeCleanup(): Promise<{ phase: "closing" | "closed"; pending: number }> {
+    this.beginCleanupShutdown();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      await Promise.race([Promise.allSettled([...this.cleanupPending]), new Promise<void>(resolve => { timer = setTimeout(resolve, 2000); })]);
+      if (this.cleanupPending.size === 0) this.cleanupPhase = CleanupPhase.Closed;
+      return { phase: this.cleanupPhase === CleanupPhase.Closed ? "closed" : "closing", pending: this.cleanupPending.size };
+    } finally { if (timer !== undefined) clearTimeout(timer); }
+  }
+
+  private async disposeCleanup(): Promise<void> {
+    const report = await this.closeCleanup();
+    if (report.phase !== "closed") throw new Error("plugin data shutdown pending: " + report.pending + " operation(s); dependencies must remain mounted");
+  }
+
+  private async cleanupWork<T>(work: () => Promise<T>): Promise<T> {
+    const finish = this.beginCleanupActivity();
+    try { return await work(); } finally { finish(); }
+  }
+
+  pruneEvents(): Promise<number> { return this.cleanupWork(() => this.pruneEventsNow()); }
+
+  private async pruneEventsNow(): Promise<number> {
     const uow = await this.open();
     try {
       const removed = await uow.pluginData.pruneEvents(this.now());
@@ -249,8 +295,14 @@ export class DataService extends Service implements IDataService {
     }
   }
 
-  async sweepFiles(options: { readonly graceSeconds?: number } = {}): Promise<number> {
-    return await sweepFiles(this.files, () => this.open(), { graceSeconds: options.graceSeconds ?? this.graceSeconds });
+  sweepFiles(options: { readonly graceSeconds?: number } = {}): Promise<number> {
+    if (this.cleanupPhase !== CleanupPhase.Open) return Promise.reject(new Error("plugin file sweep admission is closed"));
+    if (this.sweeping !== null) return this.sweeping;
+    const actual = this.cleanupWork(() => sweepFiles(this.files, () => this.open(), { graceSeconds: options.graceSeconds ?? this.graceSeconds }));
+    this.sweeping = actual;
+    const settled = () => { if (this.sweeping === actual) this.sweeping = null; };
+    void actual.then(settled, settled);
+    return actual;
   }
 
   verifyPresign(token: string): PluginFileTarget | null {

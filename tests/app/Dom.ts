@@ -23,9 +23,9 @@ export async function choosePopupOption(trigger: HTMLElement, name: string | Reg
 }
 
 export function render(ui: ReactNode, options?: RenderOptions) {
-  // Reused Happy DOM windows may have been reset to about:blank by an earlier file.
+  // Reused Happy DOM windows may retain about:blank or a download's blob URL.
   // Restore a usable base without navigating or discarding this test's route.
-  if (window.location.protocol === "about:") {
+  if (window.location.protocol === "about:" || window.location.protocol === "blob:") {
     const { search, hash } = window.location;
     (window as unknown as { happyDOM: { setURL(url: string): void } }).happyDOM.setURL(`http://localhost/${search}${hash}`);
   }

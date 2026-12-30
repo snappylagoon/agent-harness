@@ -1,7 +1,7 @@
 import { FadeText } from "@/components/ui/fade-text";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronDownIcon } from "lucide-react";
-import { useMemo, useRef, useState } from "react";
+import { useId, useMemo, useRef, useState } from "react";
 
 import { InputGroupButton } from "@/components/ui/input-group";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -29,6 +29,7 @@ import type { ModelChoice } from "./Settings";
 
 
 export function ModelSelector({ sessionId, labels, draft, draftHarness, rememberChoice = true }: { sessionId: string | null; labels: Readonly<Record<string, string>> | undefined; draft?: DraftModel; draftHarness?: DraftHarness; rememberChoice?: boolean }) {
+  const addressDescriptionId = useId();
   const client = useClient();
   const queries = useQueryClient();
   const offerings = useOfferings();
@@ -86,13 +87,14 @@ export function ModelSelector({ sessionId, labels, draft, draftHarness, remember
   return (
     <Popover>
       <Tip label={tip}>
-        <PopoverTrigger render={<InputGroupButton aria-label="Choose model" />}>
+        <PopoverTrigger render={<InputGroupButton aria-label="Choose model" aria-describedby={modelAddress === "" ? undefined : addressDescriptionId} />}>
           {modelAddress === "" ? <Mark name="" /> : <Mark name={entry?.groupName ?? modelAddress} icon={iconOf(entry, modelAddress)} />}
           <FadeText className={`max-w-[min(10rem,30cqw)] ${LABEL_HIDDEN[LabelTier.Primary]}`}>{name}</FadeText>
           {effort === "" ? null : <span className={`text-muted-foreground ${LABEL_HIDDEN[LabelTier.Primary]}`}>{effortLabel(effort, onHarness)}</span>}
           <ChevronDownIcon aria-hidden className={LABEL_HIDDEN[LabelTier.Primary]} />
         </PopoverTrigger>
       </Tip>
+      <span id={addressDescriptionId} hidden>{modelAddress}{effort === "" ? "" : ` ${effortLabel(effort, onHarness)}`}</span>
       <PopoverContent side="top" align="end" initialFocus={search} className="w-[min(30rem,calc(100vw-2rem))] gap-0 overflow-hidden p-0">
         <ModelList
           input={search}

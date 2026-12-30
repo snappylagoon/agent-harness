@@ -867,6 +867,334 @@
     "message": "Search settings",
     "comment": "Settings sidebar search box placeholder and accessible name."
   },
+  "app.settings.storage.cache": {
+    "message": "Cache",
+    "comment": "Storage & Cleanup read-only inventory preview: cache. Counts and reasons are host observations; never imply deletion authority."
+  },
+  "app.settings.storage.cancelled": {
+    "message": "Scan cancelled",
+    "comment": "Storage & Cleanup read-only inventory preview: cancelled. Counts and reasons are host observations; never imply deletion authority."
+  },
+  "app.settings.storage.candidateHelp": {
+    "message": "Counts and bytes cover only observed files past their host retention policy. Coverage may be incomplete: zero eligible observations do not rule out eligible files elsewhere. These bytes are not a guarantee of reclaimable disk space or permission to delete.",
+    "comment": "Storage & Cleanup read-only inventory preview: candidateHelp. Counts and reasons are host observations; never imply deletion authority."
+  },
+  "app.settings.storage.categories": {
+    "message": "Storage categories — observed files only",
+    "comment": "Storage & Cleanup read-only inventory preview: categories. Counts and reasons are host observations; never imply deletion authority."
+  },
+  "app.settings.storage.category": {
+    "message": "Category",
+    "comment": "Storage & Cleanup read-only inventory preview: category. Counts and reasons are host observations; never imply deletion authority."
+  },
+  "app.settings.storage.checkpointCache": {
+    "message": "Checkpoint cache",
+    "comment": "Storage source coverage or configured retention: checkpointCache. Never infer measured bytes or deletion permission from configuration."
+  },
+  "app.settings.storage.complete": {
+    "message": "Approved-area scan completed. Excluded areas are outside this inventory.",
+    "comment": "Storage & Cleanup read-only inventory preview: complete. Counts and reasons are host observations; never imply deletion authority."
+  },
+  "app.settings.storage.depthLimit": {
+    "message": "Scan depth limit reached",
+    "comment": "Storage & Cleanup read-only inventory preview: depthLimit. Counts and reasons are host observations; never imply deletion authority."
+  },
+  "app.settings.storage.diagnostic": {
+    "message": "Diagnostic",
+    "comment": "Storage & Cleanup read-only inventory preview: diagnostic. Counts and reasons are host observations; never imply deletion authority."
+  },
+  "app.settings.storage.durationDays": {
+    "message": "{days, plural, one {Configured retention: {value} day} other {Configured retention: {value} days}}",
+    "comment": "Storage source coverage or configured retention: durationDays. Never infer measured bytes or deletion permission from configuration."
+  },
+  "app.settings.storage.durationUnavailable": {
+    "message": "Retention duration unavailable",
+    "comment": "Storage source coverage or configured retention: durationUnavailable. Never infer measured bytes or deletion permission from configuration."
+  },
+  "app.settings.storage.eligible": {
+    "message": "Eligible among observed files only",
+    "comment": "Storage & Cleanup read-only inventory preview: eligible. Counts and reasons are host observations; never imply deletion authority."
+  },
+  "app.settings.storage.empty": {
+    "message": "No files were observed in the approved areas. Excluded or unscanned areas may still contain data.",
+    "comment": "Storage & Cleanup read-only inventory preview: empty. Counts and reasons are host observations; never imply deletion authority."
+  },
+  "app.settings.storage.entryLimit": {
+    "message": "Scan entry limit reached",
+    "comment": "Storage & Cleanup read-only inventory preview: entryLimit. Counts and reasons are host observations; never imply deletion authority."
+  },
+  "app.settings.storage.excluded": {
+    "message": "Host exclusion",
+    "comment": "Storage & Cleanup read-only inventory preview: excluded. Counts and reasons are host observations; never imply deletion authority."
+  },
+  "app.settings.storage.failed": {
+    "message": "Inventory could not be loaded. Check your connection and operator access, then retry.",
+    "comment": "Storage & Cleanup read-only inventory preview: failed. Counts and reasons are host observations; never imply deletion authority."
+  },
+  "app.settings.storage.fileBytes": {
+    "message": "{count, plural, one {# file} other {# files}} · {bytes}",
+    "comment": "Storage & Cleanup read-only inventory preview: fileBytes. Counts and reasons are host observations; never imply deletion authority."
+  },
+  "app.settings.storage.fileCount": {
+    "message": "{count, plural, one {# file} other {# files}}",
+    "comment": "Storage & Cleanup read-only inventory preview: fileCount. Counts and reasons are host observations; never imply deletion authority."
+  },
+  "app.settings.storage.generated": {
+    "message": "Observed at {at}",
+    "comment": "Storage & Cleanup read-only inventory preview: generated. Counts and reasons are host observations; never imply deletion authority."
+  },
+  "app.settings.storage.help": {
+    "message": "Preview observed storage and retention eligibility in approved host areas.",
+    "comment": "Storage & Cleanup read-only inventory preview: help. Counts and reasons are host observations; never imply deletion authority."
+  },
+  "app.settings.storage.hostDiagnostics": {
+    "message": "Host diagnostics",
+    "comment": "Storage source coverage or configured retention: hostDiagnostics. Never infer measured bytes or deletion permission from configuration."
+  },
+  "app.settings.storage.idle": {
+    "message": "Choose Refresh inventory to scan approved host areas. No scan runs automatically.",
+    "comment": "Storage & Cleanup read-only inventory preview: idle. Counts and reasons are host observations; never imply deletion authority."
+  },
+  "app.settings.storage.invalidMetadata": {
+    "message": "Invalid metadata or hard-linked file",
+    "comment": "Storage & Cleanup read-only inventory preview: invalidMetadata. Counts and reasons are host observations; never imply deletion authority."
+  },
+  "app.settings.storage.issues": {
+    "message": "Scan issues",
+    "comment": "Storage & Cleanup read-only inventory preview: issues. Counts and reasons are host observations; never imply deletion authority."
+  },
+  "app.settings.storage.keepPolicy": {
+    "message": "Keep policy",
+    "comment": "Storage & Cleanup read-only inventory preview: keepPolicy. Counts and reasons are host observations; never imply deletion authority."
+  },
+  "app.settings.storage.linkedPath": {
+    "message": "Linked path skipped",
+    "comment": "Storage & Cleanup read-only inventory preview: linkedPath. Counts and reasons are host observations; never imply deletion authority."
+  },
+  "app.settings.storage.loading": {
+    "message": "Scanning approved host areas…",
+    "comment": "Storage & Cleanup read-only inventory preview: loading. Counts and reasons are host observations; never imply deletion authority."
+  },
+  "app.settings.storage.logicalBytes": {
+    "message": "File lengths counted per name, not allocated disk space or total device usage.",
+    "comment": "Storage & Cleanup read-only inventory preview: logicalBytes. Counts and reasons are host observations; never imply deletion authority."
+  },
+  "app.settings.storage.manualData": {
+    "message": "Protected data, managed through its owning feature; no automatic cleanup.",
+    "comment": "Storage source coverage or configured retention: manualData. Never infer measured bytes or deletion permission from configuration."
+  },
+  "app.settings.storage.missingRoot": {
+    "message": "Configured root missing",
+    "comment": "Storage & Cleanup read-only inventory preview: missingRoot. Counts and reasons are host observations; never imply deletion authority."
+  },
+  "app.settings.storage.noAgePolicy": {
+    "message": "No automatic age policy reported; keep and protection rules still apply.",
+    "comment": "Storage source coverage or configured retention: noAgePolicy. Never infer measured bytes or deletion permission from configuration."
+  },
+  "app.settings.storage.noDelete": {
+    "message": "Read-only observations. Cleanup actions are unavailable.",
+    "comment": "Storage & Cleanup read-only inventory preview: noDelete. Counts and reasons are host observations; never imply deletion authority."
+  },
+  "app.settings.storage.notConfigured": {
+    "message": "No approved storage root configured",
+    "comment": "Storage & Cleanup read-only inventory preview: notConfigured. Counts and reasons are host observations; never imply deletion authority."
+  },
+  "app.settings.storage.observed": {
+    "message": "Observed logical bytes",
+    "comment": "Storage & Cleanup read-only inventory preview: observed. Counts and reasons are host observations; never imply deletion authority."
+  },
+  "app.settings.storage.observedFiles": {
+    "message": "Observed files",
+    "comment": "Storage source coverage or configured retention: observedFiles. Never infer measured bytes or deletion permission from configuration."
+  },
+  "app.settings.storage.outOfScope": {
+    "message": "Excluded from this inventory",
+    "comment": "Storage & Cleanup read-only inventory preview: outOfScope. Counts and reasons are host observations; never imply deletion authority."
+  },
+  "app.settings.storage.ownerUnavailable": {
+    "message": "Storage owner unavailable",
+    "comment": "Storage source coverage or configured retention: ownerUnavailable. Never infer measured bytes or deletion permission from configuration."
+  },
+  "app.settings.storage.partial": {
+    "message": "Incomplete scan",
+    "comment": "Storage & Cleanup read-only inventory preview: partial. Counts and reasons are host observations; never imply deletion authority."
+  },
+  "app.settings.storage.partialHelp": {
+    "message": "Only observed files are counted. There is no whole-root total; unscanned or excluded areas have unknown size.",
+    "comment": "Storage & Cleanup read-only inventory preview: partialHelp. Counts and reasons are host observations; never imply deletion authority."
+  },
+  "app.settings.storage.persistent": {
+    "message": "Persistent",
+    "comment": "Storage & Cleanup read-only inventory preview: persistent. Counts and reasons are host observations; never imply deletion authority."
+  },
+  "app.settings.storage.preview": {
+    "message": "Inventory preview",
+    "comment": "Storage & Cleanup read-only inventory preview: preview. Counts and reasons are host observations; never imply deletion authority."
+  },
+  "app.settings.storage.protected": {
+    "message": "Protected files",
+    "comment": "Storage & Cleanup read-only inventory preview: protected. Counts and reasons are host observations; never imply deletion authority."
+  },
+  "app.settings.storage.protectedClassification": {
+    "message": "Protected storage category",
+    "comment": "Storage & Cleanup read-only inventory preview: protectedClassification. Counts and reasons are host observations; never imply deletion authority."
+  },
+  "app.settings.storage.provenance": {
+    "message": "Provenance",
+    "comment": "Storage source coverage or configured retention: provenance. Never infer measured bytes or deletion permission from configuration."
+  },
+  "app.settings.storage.reasonCount": {
+    "message": "{reason}: {count, number}",
+    "comment": "Storage & Cleanup read-only inventory preview: reasonCount. Counts and reasons are host observations; never imply deletion authority."
+  },
+  "app.settings.storage.refresh": {
+    "message": "Refresh inventory",
+    "comment": "Storage & Cleanup read-only inventory preview: refresh. Counts and reasons are host observations; never imply deletion authority."
+  },
+  "app.settings.storage.refreshing": {
+    "message": "Refreshing inventory… The previous snapshot remains visible and may be outdated.",
+    "comment": "Storage & Cleanup read-only inventory preview: refreshing. Counts and reasons are host observations; never imply deletion authority."
+  },
+  "app.settings.storage.retention": {
+    "message": "Retention policy",
+    "comment": "Storage & Cleanup read-only inventory preview: retention. Counts and reasons are host observations; never imply deletion authority."
+  },
+  "app.settings.storage.retentionCounts": {
+    "message": "Keep: {keep, number}. Age-based: {age, number}. Expired: {expired, number}.",
+    "comment": "Storage & Cleanup read-only inventory preview: retentionCounts. Counts and reasons are host observations; never imply deletion authority."
+  },
+  "app.settings.storage.retentionHelp": {
+    "message": "Durations describe configured host age policies, not deletion permission. Source availability and protection rules still apply; missing durations are unavailable.",
+    "comment": "Storage & Cleanup read-only inventory preview: retentionHelp. Counts and reasons are host observations; never imply deletion authority."
+  },
+  "app.settings.storage.retry": {
+    "message": "Retry inventory",
+    "comment": "Storage & Cleanup read-only inventory preview: retry. Counts and reasons are host observations; never imply deletion authority."
+  },
+  "app.settings.storage.scanIncomplete": {
+    "message": "Source scan incomplete",
+    "comment": "Storage source coverage or configured retention: scanIncomplete. Never infer measured bytes or deletion permission from configuration."
+  },
+  "app.settings.storage.selectionLimit": {
+    "message": "Source selection limit reached",
+    "comment": "Storage source coverage or configured retention: selectionLimit. Never infer measured bytes or deletion permission from configuration."
+  },
+  "app.settings.storage.sensitive": {
+    "message": "Sensitive",
+    "comment": "Storage & Cleanup read-only inventory preview: sensitive. Counts and reasons are host observations; never imply deletion authority."
+  },
+  "app.settings.storage.sessionData": {
+    "message": "Session data outside the selected source scope",
+    "comment": "Storage & Cleanup read-only inventory preview: sessionData. Counts and reasons are host observations; never imply deletion authority."
+  },
+  "app.settings.storage.sessionJsonl": {
+    "message": "Session JSONL",
+    "comment": "Storage source coverage or configured retention: sessionJsonl. Never infer measured bytes or deletion permission from configuration."
+  },
+  "app.settings.storage.snapshot": {
+    "message": "This is a snapshot. Files may have changed since the scan; refresh to update.",
+    "comment": "Storage & Cleanup read-only inventory preview: snapshot. Counts and reasons are host observations; never imply deletion authority."
+  },
+  "app.settings.storage.source": {
+    "message": "Source",
+    "comment": "Storage source coverage or configured retention: source. Never infer measured bytes or deletion permission from configuration."
+  },
+  "app.settings.storage.sourceComplete": {
+    "message": "Inspected",
+    "comment": "Storage source coverage or configured retention: sourceComplete. Never infer measured bytes or deletion permission from configuration."
+  },
+  "app.settings.storage.sourceCoverage": {
+    "message": "Source coverage",
+    "comment": "Storage source coverage or configured retention: sourceCoverage. Never infer measured bytes or deletion permission from configuration."
+  },
+  "app.settings.storage.sourceFallback": {
+    "message": "This host did not report source coverage. Category values describe observed files only.",
+    "comment": "Storage source coverage or configured retention: sourceFallback. Never infer measured bytes or deletion permission from configuration."
+  },
+  "app.settings.storage.sourceHelp": {
+    "message": "Coverage includes only host-selected, owner-approved data. Unavailable and incomplete sources have unknown byte totals; measured zero is shown only for inspected sources.",
+    "comment": "Storage source coverage or configured retention: sourceHelp. Never infer measured bytes or deletion permission from configuration."
+  },
+  "app.settings.storage.sourcePartial": {
+    "message": "Incomplete coverage",
+    "comment": "Storage source coverage or configured retention: sourcePartial. Never infer measured bytes or deletion permission from configuration."
+  },
+  "app.settings.storage.sourceProtected": {
+    "message": "Protected",
+    "comment": "Storage source coverage or configured retention: sourceProtected. Never infer measured bytes or deletion permission from configuration."
+  },
+  "app.settings.storage.sourceStatus": {
+    "message": "Coverage status",
+    "comment": "Storage source coverage or configured retention: sourceStatus. Never infer measured bytes or deletion permission from configuration."
+  },
+  "app.settings.storage.speechModels": {
+    "message": "Speech models",
+    "comment": "Storage source coverage or configured retention: speechModels. Never infer measured bytes or deletion permission from configuration."
+  },
+  "app.settings.storage.stale": {
+    "message": "Refresh failed. The previous snapshot remains visible and is outdated. Retry to get a new observation.",
+    "comment": "Storage & Cleanup read-only inventory preview: stale. Counts and reasons are host observations; never imply deletion authority."
+  },
+  "app.settings.storage.tenantData": {
+    "message": "Tenant data",
+    "comment": "Storage & Cleanup read-only inventory preview: tenantData. Counts and reasons are host observations; never imply deletion authority."
+  },
+  "app.settings.storage.tenantIsolation": {
+    "message": "Unavailable: tenant isolation is not established; no scan was attempted.",
+    "comment": "Storage source coverage or configured retention: tenantIsolation. Never infer measured bytes or deletion permission from configuration."
+  },
+  "app.settings.storage.timeLimit": {
+    "message": "Scan time limit reached",
+    "comment": "Storage & Cleanup read-only inventory preview: timeLimit. Counts and reasons are host observations; never imply deletion authority."
+  },
+  "app.settings.storage.title": {
+    "message": "Storage & Cleanup",
+    "comment": "Storage & Cleanup read-only inventory preview: title. Counts and reasons are host observations; never imply deletion authority."
+  },
+  "app.settings.storage.toolOutput": {
+    "message": "Tool output",
+    "comment": "Storage source coverage or configured retention: toolOutput. Never infer measured bytes or deletion permission from configuration."
+  },
+  "app.settings.storage.transient": {
+    "message": "Transient",
+    "comment": "Storage & Cleanup read-only inventory preview: transient. Counts and reasons are host observations; never imply deletion authority."
+  },
+  "app.settings.storage.unapprovedRoots": {
+    "message": "Unapproved storage areas",
+    "comment": "Storage & Cleanup read-only inventory preview: unapprovedRoots. Counts and reasons are host observations; never imply deletion authority."
+  },
+  "app.settings.storage.unattributedExcluded": {
+    "message": "Partial provenance coverage: other timelines, orphaned and unattributed data are excluded.",
+    "comment": "Storage source coverage or configured retention: unattributedExcluded. Never infer measured bytes or deletion permission from configuration."
+  },
+  "app.settings.storage.unavailable": {
+    "message": "Unavailable",
+    "comment": "Storage & Cleanup read-only inventory preview: unavailable. Counts and reasons are host observations; never imply deletion authority."
+  },
+  "app.settings.storage.unknown": {
+    "message": "Unknown",
+    "comment": "Storage & Cleanup read-only inventory preview: unknown. Counts and reasons are host observations; never imply deletion authority."
+  },
+  "app.settings.storage.unknownProducer": {
+    "message": "No registered producer",
+    "comment": "Storage & Cleanup read-only inventory preview: unknownProducer. Counts and reasons are host observations; never imply deletion authority."
+  },
+  "app.settings.storage.unreadable": {
+    "message": "Metadata could not be read",
+    "comment": "Storage & Cleanup read-only inventory preview: unreadable. Counts and reasons are host observations; never imply deletion authority."
+  },
+  "app.settings.storage.unsafeRoot": {
+    "message": "Unsafe root skipped",
+    "comment": "Storage & Cleanup read-only inventory preview: unsafeRoot. Counts and reasons are host observations; never imply deletion authority."
+  },
+  "app.settings.storage.unsupportedType": {
+    "message": "Unsupported file type skipped",
+    "comment": "Storage & Cleanup read-only inventory preview: unsupportedType. Counts and reasons are host observations; never imply deletion authority."
+  },
+  "app.settings.storage.withinRetention": {
+    "message": "Within retention period",
+    "comment": "Storage & Cleanup read-only inventory preview: withinRetention. Counts and reasons are host observations; never imply deletion authority."
+  },
   "app.settings.system": {
     "message": "System",
     "comment": "Follow system locale preference choice."

@@ -146,7 +146,8 @@ export class ChunkDeltas {
         this.close(deltas);
         this.closeToolCalls(deltas);
         this.toolCalls.clear();
-        deltas.push(AiMessageStopSchema.parse({ stopReason: stopReasonOf(choice.finish_reason, providerStop) }));
+        deltas.push(AiMessageStopSchema.parse({ stopReason: stopReasonOf(choice.finish_reason, providerStop),
+          ...(providerStop === undefined ? {} : { providerStopReason: providerStop }) }));
       }
     }
     if (chunk.usage !== undefined) {

@@ -1,0 +1,14 @@
+{
+  "name": "@snappylagoon/ai",
+  "version": "0.2.2",
+  "sourceCommit": "239c42a7c1ad303dc795d51d6e0e0dc2564d52b5",
+  "archive": "snappylagoon-ai-0.2.2.tgz",
+  "sha256": "85f11f07f724b09f4a2b36caf3d4bbd8e73beaa6be5adc23f2c1a4d88144aa26",
+  "buildCommand": "<installed native TypeScript tsc executable> -p <committed snapshot>/tsconfig.build.json",
+  "packCommand": "bun --no-install --no-env-file pm pack --ignore-scripts --filename <archive>",
+  "tools": {
+    "bun": "1.4.5",
+    "typescript": "7.0.2"
+  },
+  "status": "local candidate; independent verification pending"
+}

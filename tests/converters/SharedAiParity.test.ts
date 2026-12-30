@@ -1,6 +1,8 @@
 import { expect, test } from "bun:test";
 import { createSharedOpenAiBinding } from "@agent-harness/core/BindingComposition";
 import { AiErrorCode } from "@agent-harness/core/ErrorCodes";
+import { chatEvents, chatTurn } from "@agent-harness/core/ChatCall";
+import { AiStopReason, isAiCallError } from "@agent-harness/core/generation/Result";
 import { AiRole, aiMessageFromText } from "@agent-harness/core/Messages";
 import type { ChatRequest } from "@agent-harness/core/converters/Converter";
 import { ConverterProtocol } from "@agent-harness/core/converters/Registry";
@@ -250,4 +252,34 @@ test("coalesced SSE read publishes raw stop only with its terminal chunk", async
   expect(pieces[0]).not.toHaveProperty("providerStop");
   expect(pieces[1]).not.toHaveProperty("providerStop");
   expect(pieces[2]).toMatchObject({ providerStop: "end_turn", chunk: { choices: [{ finish_reason: "stop" }] } });
+});
+
+test.each(["binding result", "chat turn", "chat events"] as const)("native finish survives shared %s", async mode => {
+  const adapter = create(async () => response(sse(
+    { choices: [{ index: 0, delta: { content: "answer" }, finish_reason: null }] },
+    { choices: [{ index: 0, delta: {}, finish_reason: "stop", native_finish_reason: "eos" }] },
+    { choices: [], usage: { prompt_tokens: 3, completion_tokens: 2, total_tokens: 5 } }, "[DONE]",
+  )));
+  if (mode === "binding result") {
+    expect(await adapter.generate(request, route)).toMatchObject({
+      providerStopReason: "eos", choices: [{ finish_reason: "stop" }],
+      usage: { prompt_tokens: 3, completion_tokens: 2, total_tokens: 5 },
+    });
+  } else if (mode === "chat turn") {
+    expect(await chatTurn(adapter, request, route)).toMatchObject({
+      providerStopReason: "eos", stopReason: AiStopReason.EndTurn,
+      usage: { inputTokens: 3, outputTokens: 2 },
+    });
+  } else {
+    const events = [];
+    for await (const event of chatEvents(adapter, request, route)) events.push(event);
+    expect(events.some(isAiCallError)).toBe(false);
+    expect(events.filter(event => "kind" in event && event.kind === "message_stop"))
+      .toMatchObject([{ providerStopReason: "eos", stopReason: AiStopReason.EndTurn }]);
+    expect(events.filter(event => "message" in event && "stopReason" in event)).toHaveLength(1);
+    expect(events.at(-1)).toMatchObject({
+      providerStopReason: "eos", stopReason: AiStopReason.EndTurn,
+      usage: { inputTokens: 3, outputTokens: 2 },
+    });
+  }
 });

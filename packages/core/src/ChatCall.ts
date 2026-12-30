@@ -62,7 +62,7 @@ export async function chatTurn(binding: IAiBinding, request: ChatRequest, route:
   if (isAiCallError(result)) {
     return result;
   }
-  const converted = fromChatResult(result);
+  const converted = fromChatResult(result, result.providerStopReason === undefined ? {} : { providerStopReason: result.providerStopReason });
   const turn = result.usageSnapshot === undefined ? converted : { ...converted, usageSnapshot: result.usageSnapshot };
   return isAiCallError(turn) ? turn : repairTextToolCalls(withDropped(turn, seen.dropped()), request);
 }

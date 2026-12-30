@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test";
 import { fromChatResult, settingsToChat, toChatMessages, toChatRequest } from "@agent-harness/core/converters/Chat";
 import type { ChatResult } from "@agent-harness/core/converters/Converter";
 import { AiCallErrorKind } from "@agent-harness/core/Errors";
+import { AiErrorCode } from "@agent-harness/core/ErrorCodes";
 import { AiStopReason, isAiCallError } from "@agent-harness/core/generation/Result";
 import { AiResolvedTextSettingsSchema } from "@agent-harness/core/generation/Settings";
 import { AiCachePointSchema, AiMessageSchema, AiRole, aiMessageFromText } from "@agent-harness/core/Messages";
@@ -137,6 +138,36 @@ describe("fromChatResult", () => {
     const generation = fromChatResult(result(choice), raw === undefined ? {} : { providerStopReason: raw });
     if (isAiCallError(generation)) throw new Error(generation.message);
     expect(generation.stopReason as string).toBe(expected);
+  });
+
+  const errorRows = [
+    { name: "no choices", wire: { ...result({ message: { role: "assistant", content: null } }), choices: [] },
+      code: AiErrorCode.InvalidOutput, kind: AiCallErrorKind.Transport, retryable: true },
+    { name: "error finish", wire: result({ finish_reason: "error", message: { role: "assistant", content: null } }),
+      code: AiErrorCode.InvalidOutput, kind: AiCallErrorKind.Transport, retryable: true },
+    { name: "malformed tool input", wire: result({ finish_reason: "tool_calls", message: { role: "assistant", content: null,
+      tool_calls: [{ id: "t", type: "function", function: { name: "f", arguments: "[1]" } }],
+    } }), code: AiErrorCode.MalformedToolInput, kind: AiCallErrorKind.Request, retryable: false },
+  ];
+  for (const raw of [undefined, "eos"]) {
+    test.each(errorRows)(`nonstream error retains supplied stop metadata (${raw}): $name`, ({ wire, code, kind, retryable }) => {
+      const failure = fromChatResult(wire, raw === undefined ? {} : { providerStopReason: raw });
+      expect(isAiCallError(failure)).toBe(true);
+      expect(failure).toMatchObject({ code, kind, retryable });
+      if (raw === undefined) expect(failure).not.toHaveProperty("providerStopReason");
+      else expect(failure).toHaveProperty("providerStopReason", raw);
+    });
+  }
+
+  test("nonstream context-window stop keeps its payload and usage for caller policy", () => {
+    const generation = fromChatResult(result(
+      { finish_reason: "length", message: { role: "assistant", content: "partial answer" } },
+      { prompt_tokens: 3, completion_tokens: 5, total_tokens: 8 },
+    ), { providerStopReason: "model_context_window_exceeded" });
+    expect(isAiCallError(generation)).toBe(false);
+    expect(generation).toMatchObject({ stopReason: AiStopReason.ContextWindow, providerStopReason: "model_context_window_exceeded",
+      message: { content: [{ kind: "text", text: "partial answer" }] }, usage: { inputTokens: 3, outputTokens: 5 },
+    });
   });
 
   test("an error finish and tool arguments that are not an object are call errors", () => {

@@ -6,8 +6,9 @@ import { readAutomationBytes, type AutomationTransactions } from "./AutomationAr
 import { BROWSER_CAPTURE_LIMITS } from "./BrowserCaptures";
 import { advanceComputerCapture, computerActionAuthorized, getComputerRecord, type ComputerServiceAuthority } from "./ComputerAutomation";
 import { releaseFileBlobs } from "./SessionFileBlobs";
+import { putOwnedBlob } from "./BlobOwnership";
 import { requireFileStore } from "./SessionFiles";
-import type { SessionEnv } from "./Support";
+import { withSessionCleanupActivity, type SessionEnv } from "./Support";
 
 export const COMPUTER_CAPTURE_LIMITS = BROWSER_CAPTURE_LIMITS;
 type Reference = Pick<ComputerControllerIdentity, "controllerInstanceId" | "controllerEpoch">;
@@ -64,19 +65,22 @@ export class ComputerCaptureService {
     catch (error) { await this.reconcile(id).catch(() => undefined); throw error; }
   }
   async persist(id: string, operation: ComputerCaptureOperation): Promise<void> {
+    return withSessionCleanupActivity(this.transaction, () => this.persistOwned(id, operation));
+  }
+  private async persistOwned(id: string, operation: ComputerCaptureOperation): Promise<void> {
     await operation.assertCurrent();
     const staged = await this.transaction(async env => {
       operation.signal.throwIfAborted();
       const capture = await env.uow.computerAutomation.get(id);
       if (capture?.kind !== "capture" || (capture.state.phase !== "staged" && capture.state.phase !== "stored" && capture.state.phase !== "ready")) return conflict();
       if (capture.state.phase !== "ready") await pending(env, capture.actionId, this.authority());
-      return { capture, store: requireFileStore(env) };
+      return { capture, beginCleanupActivity: env.beginCleanupActivity, store: requireFileStore(env) };
     });
     if (staged.capture.state.phase === "ready") return;
     const state = staged.capture.state;
     if (state.phase !== "staged" && state.phase !== "stored") return conflict();
     const data = Buffer.from(state.dataBase64, "base64"); verifyComputerPng(data, staged.capture.candidate);
-    const blob = await withTimeout(30, () => staged.store.put({ tenant: staged.capture.tenant, data, sha256: staged.capture.candidate.sha256, maxBytes: staged.capture.candidate.bytes }));
+    const blob = await withTimeout(30, () => putOwnedBlob(work => this.transaction(env => work(env.uow)), staged.store, { tenant: staged.capture.tenant, data, sha256: staged.capture.candidate.sha256, maxBytes: staged.capture.candidate.bytes }, "ComputerCaptures:" + id, staged.beginCleanupActivity));
     if (blob.bytes !== data.byteLength || blob.sha256 !== staged.capture.candidate.sha256) refused("computer capture store metadata mismatch");
     await operation.assertCurrent();
     await this.transaction(async env => {
@@ -91,18 +95,21 @@ export class ComputerCaptureService {
     });
   }
   async reconcile(id: string): Promise<void> {
+    return withSessionCleanupActivity(this.transaction, () => this.reconcileOwned(id));
+  }
+  private async reconcileOwned(id: string): Promise<void> {
     const staged = await this.transaction(async env => {
       const capture = await env.uow.computerAutomation.get(id);
       if (capture?.kind !== "capture" || capture.nativeRelease !== "released" || capture.state.phase === "ready" || capture.state.phase === "cleaned" || capture.state.phase === "discarded" || capture.state.phase === "awaiting_bytes") return null;
       const action = await env.uow.computerAutomation.get(capture.actionId);
       if (action?.kind === "action" && action.state.phase === ComputerActionPhase.CapturePending && action.request.deadlineAt > env.clock.now().getTime() && await computerActionAuthorized(env, action, this.authority())) return null;
-      return { capture, store: requireFileStore(env) };
+      return { capture, beginCleanupActivity: env.beginCleanupActivity, store: requireFileStore(env) };
     });
     if (!staged) return;
     let blobKey: string;
     if (staged.capture.state.phase === "staged") {
       const data = Buffer.from(staged.capture.state.dataBase64, "base64"); verifyComputerPng(data, staged.capture.candidate);
-      blobKey = (await withTimeout(30, () => staged.store.put({ tenant: staged.capture.tenant, data, sha256: staged.capture.candidate.sha256, maxBytes: staged.capture.candidate.bytes }))).key;
+      blobKey = (await withTimeout(30, () => putOwnedBlob(work => this.transaction(env => work(env.uow)), staged.store, { tenant: staged.capture.tenant, data, sha256: staged.capture.candidate.sha256, maxBytes: staged.capture.candidate.bytes }, "ComputerCaptures:" + id, staged.beginCleanupActivity))).key;
     } else if (staged.capture.state.phase === "stored" || staged.capture.state.phase === "cleanup_pending") blobKey = staged.capture.state.blobKey;
     else return;
     await this.transaction(async env => {

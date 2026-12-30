@@ -6,6 +6,7 @@ import { Scope } from "../Scopes";
 import { HARNESS_PREFIX } from "../wire/Prefixes";
 import { Explained, HostDescription, HostReport, SessionType, SettingsObject, TypeSettings, VersionDiff } from "../wire/Views";
 import { verbatim } from "../wire/Verbatim";
+import { StorageInventorySummaryView } from "../wire/StorageInventory";
 
 const str = z.string();
 const none = z.strictObject({});
@@ -30,6 +31,19 @@ const typeCode = str.min(1);
 const settingsErrors = ["session_type_not_found", "settings_version_not_found"] as const;
 
 export const config = methodsOf([
+  defineMethod({
+    method: "config.storage_inventory",
+    transport: "rest",
+    rest: { verb: "GET", route: `${HARNESS_PREFIX}/config/storage_inventory`, status: 200 },
+    summary: "Bounded read-only category summaries of approved host-owned storage; no filenames, tenant data or deletion",
+    params: none,
+    result: StorageInventorySummaryView,
+    errors: [],
+    scope: Scope.ConfigAdmin,
+    host: "getStorageInventory",
+    hostStatus: "EXISTS",
+    idempotent: true,
+  }),
   defineMethod({
     method: "config.describe",
     transport: "rest",

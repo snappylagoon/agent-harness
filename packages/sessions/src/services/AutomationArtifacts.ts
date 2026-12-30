@@ -5,8 +5,10 @@ import { SessionConflict, SessionNotFound, SessionRefused, SessionForbidden } fr
 import { automationIdentityMatches, type AutomationRun } from "../automation/State";
 import type { AutomationArtifact, AutomationArtifactWrite } from "../automation/Records";
 import { attachFile, requireFileStore } from "./SessionFiles";
+import { fenceBlobReference, putOwnedBlob } from "./BlobOwnership";
+import { releaseFileBlobs } from "./SessionFileBlobs";
 import { automationRunAuthorized, getAutomationRun } from "./AutomationRuns";
-import { sessionAccess, type SessionEnv } from "./Support";
+import { sessionAccess, withSessionCleanupActivity, type SessionEnv } from "./Support";
 
 export type AutomationTransactions = <T>(work: (env: SessionEnv) => Promise<T>) => Promise<T>;
 export type AutomationArtifactInput = { caller: AiCaller; artifactId: string };
@@ -78,17 +80,22 @@ export class AutomationArtifactService {
     return this.persist(id);
   }
   async persist(id: string): Promise<AutomationArtifact> {
-    const staged = await this.transaction(async env => ({ write: await env.uow.automationArtifacts.write(id), store: requireFileStore(env), existing: await env.uow.automationArtifacts.get(id) }));
+    return withSessionCleanupActivity(this.transaction, () => this.persistOwned(id));
+  }
+  private async persistOwned(id: string): Promise<AutomationArtifact> {
+    const staged = await this.transaction(async env => ({ write: await env.uow.automationArtifacts.write(id), beginCleanupActivity: env.beginCleanupActivity, store: requireFileStore(env), existing: await env.uow.automationArtifacts.get(id) }));
     if (staged.existing) return staged.existing;
     const write = staged.write;
     if (!write || write.stagedBytes === null || write.state.kind === "cleaned" || write.state.kind === "cleanup_required") return invalid("artifact staging is unavailable");
     const data = Buffer.from(write.stagedBytes, "base64");
     if (data.byteLength !== write.candidate.bytes || digest(data) !== write.sha256) invalid("artifact staging hash mismatch");
-    const blob = await staged.store.put({ tenant: write.tenant, data, sha256: write.sha256, maxBytes: Math.max(1, write.candidate.bytes) });
+    const blob = await putOwnedBlob(work => this.transaction(env => work(env.uow)), staged.store, { tenant: write.tenant, data, sha256: write.sha256, maxBytes: Math.max(1, write.candidate.bytes) }, "artifact:" + id, staged.beginCleanupActivity);
     if (blob.sha256 !== write.sha256 || blob.bytes !== write.candidate.bytes) invalid("file store returned inconsistent artifact metadata");
     await this.transaction(async env => {
       const current = await env.uow.automationArtifacts.write(id);
       if (!current || current.state.kind === "attached") return;
+      if (current.state.kind === "cleanup_required" || current.state.kind === "cleaned") return invalid("artifact staging is already being cleaned");
+      await fenceBlobReference(env.uow, { tenant: write.tenant, sha256: write.sha256, storeKey: blob.key });
       if (!(await env.uow.automationArtifacts.replaceWrite({ ...current, state: { kind: "stored", blobKey: blob.key, existed: blob.existed }, revision: current.revision + 1 }, current.revision))) throw new SessionConflict(AiErrorCode.VersionConflict, "artifact staging revision changed");
     });
     return this.transaction(async env => {
@@ -98,18 +105,22 @@ export class AutomationArtifactService {
       const run = await env.uow.automationRuns.get(write.runId);
       if (!current || current.state.kind !== "stored" || !run || !fenced(run, { runId: run.id, sessionId: run.sessionId, attemptId: write.attemptId, leaseEpoch: write.leaseEpoch }) || !(await automationRunAuthorized(env, run))) throw new SessionConflict(AiErrorCode.VersionConflict, "artifact finalization lost authority; staged cleanup remains durable");
       const artifact: AutomationArtifact = { ...write.candidate, id, tenant: write.tenant, sessionId: write.sessionId, runId: write.runId, attemptId: write.attemptId, leaseEpoch: write.leaseEpoch, blobKey: blob.key, sensitive: write.candidate.kind === AutomationArtifactKind.Trace, createdAt: env.clock.now().getTime() };
+      await fenceBlobReference(env.uow, { tenant: artifact.tenant, sha256: artifact.sha256, storeKey: artifact.blobKey });
       await env.uow.automationArtifacts.add(artifact);
       if (!(await env.uow.automationArtifacts.replaceWrite({ ...current, stagedBytes: null, state: { kind: "attached", blobKey: blob.key }, revision: current.revision + 1 }, current.revision))) throw new SessionConflict(AiErrorCode.VersionConflict, "artifact staging revision changed");
       return artifact;
     });
   }
   async reconcile(id: string): Promise<void> {
+    return withSessionCleanupActivity(this.transaction, () => this.reconcileOwned(id));
+  }
+  private async reconcileOwned(id: string): Promise<void> {
     const current = await this.transaction(async env => {
       const write = await env.uow.automationArtifacts.write(id);
       if (!write || write.state.kind === "attached" || write.state.kind === "cleaned") return null;
       const run = await env.uow.automationRuns.get(write.runId);
       const active = run && fenced(run, { runId: run.id, sessionId: run.sessionId, attemptId: write.attemptId, leaseEpoch: write.leaseEpoch }) && await automationRunAuthorized(env, run);
-      return { write, active, store: requireFileStore(env) };
+      return { write, active, beginCleanupActivity: env.beginCleanupActivity, store: requireFileStore(env) };
     });
     if (!current) return;
     if (current.active) { await this.persist(id); return; }
@@ -119,7 +130,7 @@ export class AutomationArtifactService {
       if (write.stagedBytes === null) invalid("reserved staging has no recoverable bytes");
       const data = Buffer.from(write.stagedBytes!, "base64");
       if (data.byteLength !== write.candidate.bytes || digest(data) !== write.sha256) invalid("staging recovery hash mismatch");
-      blobKey = (await current.store.put({ tenant: write.tenant, data, sha256: write.sha256, maxBytes: Math.max(1, data.byteLength) })).key;
+      blobKey = (await putOwnedBlob(work => this.transaction(env => work(env.uow)), current.store, { tenant: write.tenant, data, sha256: write.sha256, maxBytes: Math.max(1, data.byteLength) }, "artifact-recovery:" + id, current.beginCleanupActivity)).key;
     }
     const key = blobKey;
     await this.transaction(async env => {
@@ -130,8 +141,8 @@ export class AutomationArtifactService {
     await this.transaction(async env => {
       const pending = await env.uow.automationArtifacts.write(id);
       if (!pending || pending.state.kind !== "cleanup_required") return;
-      const references = await env.uow.sessionFiles.countRefs(write.tenant, write.sha256);
-      if (references <= 1 && await env.uow.automationArtifacts.blobReferences(write.tenant, key) === 0 && await env.uow.automationArtifacts.stagingReferences(write.tenant, write.sha256, id) === 0) await requireFileStore(env).delete(write.tenant, key);
+      const report = await releaseFileBlobs(env, [{ tenant: write.tenant, sha256: write.sha256, storeKey: key }]);
+      if (report.failed.length > 0) return;
       if (!(await env.uow.automationArtifacts.replaceWrite({ ...pending, stagedBytes: null, state: { kind: "cleaned" }, revision: pending.revision + 1 }, pending.revision))) throw new SessionConflict(AiErrorCode.VersionConflict, "cleanup staging changed");
     });
   }

@@ -1,9 +1,10 @@
 import "./PluginBindings";
+import { readHostStorageInventory } from "./StorageInventoryOwners";
+import type { StorageInventorySummary } from "./StorageInventorySettings";
 import { hostListLabels, hostCreateLabel, hostUpdateLabel, hostDeleteLabel, hostListLabelAssignments, hostSetLabelAssignments, hostCreateLabelCategory, hostRenameLabelCategory, hostDeleteLabelCategory } from "./methods/Labels";
 import type { LabelContext, LabelCreateInput, LabelUpdateInput, LabelAssignmentsInput, LabelAssignmentsSetInput, LabelCategoryIdentity, LabelCategoryCreateInput, LabelCategoryRenameInput } from "@agent-harness/sessions/services";
 import type { Milestone } from "@agent-harness/sessions";
 import { existsSync, mkdirSync } from "node:fs";
-import { rm } from "node:fs/promises";
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import { runGitAsync, samePath } from "@agent-harness/project-git";
 import type { GitRunnerLike } from "@agent-harness/project-git";
@@ -113,7 +114,7 @@ import { gitPrChecks, gitPrComment, gitPrComments, gitPrCreate, gitPrCurrent, gi
 import { gitIssuesComments, gitIssuesGet, gitIssuesList } from "./methods/ForgeIssues";
 import type { GitIssuesCommentsInput, GitIssuesGetInput, GitIssuesListInput, GitIssuesListOutput } from "./methods/ForgeIssues";
 import type { GitPrBase, GitPrCommentInput, GitPrCreateInput, GitPrMergeInput, GitPrNumberInput, GitPrOk, GitPrResolveInput, GitPrWatchInput, GitPrWatchOk } from "./methods/PullRequests";
-import { RepoMode, removeTurnCheckpoints } from "./methods/TurnCheckpoints";
+import { RepoMode } from "./methods/TurnCheckpoints";
 import type { TrackedRepos } from "./methods/TurnCheckpoints";
 import { startTurnSnapshots, turnChangesDiff, turnChangesList, turnChangesUndo } from "./methods/TurnChanges";
 import type { TurnChangesDiffInput, TurnChangesDiffOutput, TurnChangesInput, TurnChangesListOutput, TurnChangesUndoInput, TurnChangesUndoOutput } from "./methods/TurnChanges";
@@ -163,7 +164,10 @@ import type { SelfEditJob } from "@agent-harness/core";
 import type { SelfEditCommandInput } from "@agent-harness/sessions/services";
 import type { CallerInput as IssueCaller } from "./methods/Issues";
 import type { CreateIssueInput, CreateMilestoneInput, IssueView, ListIssuesInput, MilestoneView, UpdateIssueInput, UpdateMilestoneInput, RepoInspection } from "@agent-harness/sessions/services";
-import { removeSessionToolOutput, sweepToolOutput } from "./ToolOutput";
+import { sweepToolOutput } from "./ToolOutput";
+import { runPostCommitSessionCleanup } from "./SessionTraceCleanup";
+import { awaitSessionCleanupShutdown, beginSessionCleanupActivity, beginSessionCleanupShutdown, SessionCleanupShutdownPending, withSessionDeletionAdmission } from "./SessionDeletionCleanup";
+import type { SessionDeletionEffect } from "./SessionTraceCleanup";
 import { rowsWithFolders, rowsWithProcessListener, rowsWithPrompts, rowsWithSessionHooks, rowsWithToolOutput, rowsWithUserPrompts, rowsWithWorkspaces, sessionShell, sessionWorkspace, workspaceSkill } from "./Workspace";
 import {
   hostAddProject,
@@ -253,12 +257,12 @@ import {
   type AddSessionMemoryOutput,
   attachFile,
   collectFileBlobs,
+  releaseFileBlobs,
   drainBackground,
   deleteSession,
   deleteSessionFile,
   listSessionFiles,
   readSessionFile,
-  releaseFileBlobs,
   type AttachFileInput,
   type BackgroundDrain,
   type FileBlobReport,
@@ -785,6 +789,7 @@ export interface IHost {
   explain(key: string, scope?: IExplainScope): Promise<IExplained>;
   explainer(scope?: IExplainScope): Promise<(key: string) => IExplained>;
   doctor(): Promise<IHostReport>;
+  getStorageInventory(input: { readonly caller: AiCaller; readonly signal?: AbortSignal }): Promise<StorageInventorySummary>;
   dispose(): Promise<void>;
 
   listMemory(input: ListSessionMemoryInput): Promise<ListSessionMemoryOutput>;
@@ -1228,14 +1233,6 @@ function sameHarness(a: string, b: string): boolean {
   return a.replaceAll("-", "_") === b.replaceAll("-", "_");
 }
 
-async function removeHarnessState(root: string | undefined, sessionId: string): Promise<void> {
-  if (root === undefined) return;
-  const base = resolve(root);
-  const target = resolve(base, sessionId);
-  const within = relative(base, target);
-  if (within === "" || within === ".." || within.startsWith(`..${sep}`) || isAbsolute(within)) return;
-  await rm(target, { recursive: true, force: true });
-}
 
 export function registryAgentSource(
   root: IKernel["root"],
@@ -1943,6 +1940,7 @@ class Host implements IHost {
     const storage = (): StorageService => this.storage;
     return {
       worker: this.worker,
+      beginCleanupActivity: () => this.beginCleanupActivity(),
       codexQuotaObserver: this.accountUsageState.codex.observe,
       projectTitleForSession: this.council.isConversation,
       turnWorkflow: councilTurnWorkflow(this),
@@ -2019,7 +2017,13 @@ class Host implements IHost {
     return liveSessionEnv(this.kernel.root, await this.unit(), this.fixed(), overrides);
   }
 
-  private readonly flowUnit = new AsyncLocalStorage<{ readonly unit: LeaseAware; readonly label: string }>();
+  private readonly flowUnit = new AsyncLocalStorage<{ readonly unit: LeaseAware; readonly label: string; cleanupFinish?: () => void }>();
+
+  private beginCleanupActivity(): () => void {
+    const scope = this.flowUnit.getStore();
+    if (scope !== undefined && scope.cleanupFinish === undefined) scope.cleanupFinish = beginSessionCleanupActivity(this);
+    return beginSessionCleanupActivity(this);
+  }
 
   async withEnv<T>(work: (env: SessionEnv) => PromiseLike<T>, overrides: Partial<SessionEnv> = {}, label: string = "host.withEnv"): Promise<T> {
     return this.runEnv(work, overrides, label, "write");
@@ -2050,18 +2054,19 @@ class Host implements IHost {
     const service = this.storage;
     const readUnit = mode === "read" ? service.readOnlyUnit?.(label) : undefined;
     const unit = await (readUnit ?? service.unitOfWork(label));
+    const scope: { unit: LeaseAware; label: string; cleanupFinish?: () => void } = { unit: unit as LeaseAware, label };
     let result: T;
     try {
       if (this.roleIndex !== null) {
         await this.roleIndex.refresh(unit, this.tenant);
       }
-      result = await this.flowUnit.run({ unit: unit as LeaseAware, label }, async () => await work(liveSessionEnv(this.kernel.root, unit, this.fixed(), overrides)));
+      result = await this.flowUnit.run(scope, async () => await work(liveSessionEnv(this.kernel.root, unit, this.fixed(), overrides)));
       await unit.commit();
     } catch (error) {
       await unit.rollback();
       throw error;
     } finally {
-      await unit[Symbol.asyncDispose]();
+      try { await unit[Symbol.asyncDispose](); } finally { scope.cleanupFinish?.(); }
     }
     if (mode === "write") this.nudgeLoopsAfterWrite(label);
     return result;
@@ -2195,29 +2200,34 @@ class Host implements IHost {
   }
 
   async deleteSession(input: DeleteSessionInput): Promise<DeleteSessionOutput> {
-    await this.closeAgentTerminals(input.sessionId);
-    this.toolOwners.delete(input.sessionId);
-    await this.kernel.root.get("mcp")?.detachSession(input.sessionId).catch(() => undefined);
-    const tracked = await this.trackedRepos(input.sessionId);
+    return await withSessionDeletionAdmission(this, () => this.deleteSessionAndCleanup(input));
+  }
+
+  private async deleteSessionAndCleanup(input: DeleteSessionInput): Promise<DeleteSessionOutput> {
     const output = await this.withEnv((env) => deleteSession(env, input));
-    await Promise.all(output.deletedSessionIds.map(async (sessionId) => {
-      await removeHarnessState(this.options.harnessSessionsDir, sessionId).catch((error: unknown) => {
-        hostLog(HostLogLevel.Warn, HostLogKind.Notice, { sessionId, action: "remove_native_harness_state", error: error instanceof Error ? error.message : String(error) });
-      });
-    }));
-    this.bindings.chats.drop(input.sessionId);
-    if (this.options.toolOutputDir !== undefined) {
-      removeSessionToolOutput(this.options.toolOutputDir, input.sessionId);
-    }
-    await this.snapshots?.settled(input.sessionId);
-    await this.snapshots?.remove(input.sessionId);
-    await removeTurnCheckpoints(tracked.repos, input.sessionId);
-    await this.withEnv((env) => releaseFileBlobs(env, output.fileBlobs));
+    const effects: SessionDeletionEffect[] = output.deletedSessionIds.flatMap<SessionDeletionEffect>(sessionId => [
+      { action: "close_agent_terminals", sessionId, priority: 0, work: () => this.closeAgentTerminals(sessionId) },
+      { action: "drop_tool_owners", sessionId, priority: 2, work: () => this.toolOwners.delete(sessionId) },
+      { action: "detach_session_mcp", sessionId, priority: 1, work: () => this.kernel.root.get("mcp")?.detachSession(sessionId) },
+      { action: "drop_chat_binding", sessionId, priority: 2, work: () => this.bindings.chats.drop(sessionId) },
+    ]);
+    // Native, spill, snapshot and checkpoint-cache names do not prove exclusive
+    // ownership, especially for legacy aliases. Retain their on-disk data.
+    if (output.fileBlobs.length > 0 && this.seams.files(this.kernel.root) !== null) effects.push({
+      action: "release_file_blobs", sessionId: input.sessionId, priority: 10,
+      durable: { handoff: () => this.runner.nudge(HostLoop.Files) },
+      work: async () => { await this.withEnv(env => releaseFileBlobs(env, output.fileBlobs)); },
+    });
+    await runPostCommitSessionCleanup(this, effects, { lifetime: this.closing.signal }).then(report => {
+      if (report.stopped !== null || report.skipped > 0) hostLog(HostLogLevel.Warn, HostLogKind.Notice, { sessionId: input.sessionId, action: "session_cleanup_deferred", ...report });
+    }).catch((error: unknown) => {
+      hostLog(HostLogLevel.Warn, HostLogKind.Notice, { sessionId: input.sessionId, action: "session_cleanup_deferred", error: error instanceof Error ? error.message : String(error) });
+    });
     return output;
   }
 
   async collectFiles(limit: number = DEFAULT_FILES_BATCH): Promise<FileBlobReport | null> {
-    return this.seams.files(this.kernel.root) === null ? null : await this.withEnv((env) => collectFileBlobs(env, { limit }));
+    return this.seams.files(this.kernel.root) === null ? null : await withSessionDeletionAdmission(this, () => this.withEnv((env) => collectFileBlobs(env, { limit })));
   }
 
   private authService(): AuthService | null {
@@ -2613,6 +2623,13 @@ class Host implements IHost {
     return { facts, tokens: { [this.tenant]: counts } };
   }
 
+  getStorageInventory(input: { readonly caller: AiCaller; readonly signal?: AbortSignal }): Promise<StorageInventorySummary> {
+    if (!this.isOperator(input.caller)) {
+      throw new SessionRefused(AiErrorCode.ForbiddenScope, "Storage inventory requires a host operator");
+    }
+    return readHostStorageInventory(this, this.options, input.caller, input.signal);
+  }
+
   async doctor(): Promise<IHostReport> {
     const given = this.options;
     const present = this.kernel.root.get("storage") !== undefined;
@@ -2633,6 +2650,8 @@ class Host implements IHost {
   }
 
   dispose(): Promise<void> {
+    beginSessionCleanupShutdown(this);
+    this.dataCleanupOwner()?.beginCleanupShutdown();
     if (this.disposal === null) {
       const browser = this.browserAutomationRelay.cleanupStatus();
       if (browser.retainedListeners > 0 || browser.retainedNativePages > 0 || browser.retainedNativeCaptures > 0) return this.browserAutomationRelay.closeInputs().then(() => {
@@ -2641,11 +2660,26 @@ class Host implements IHost {
         return this.dispose();
       });
     }
-    this.disposal ??= this.tearDown();
+    this.disposal ??= this.tearDown().catch((error: unknown) => {
+      if (error instanceof SessionCleanupShutdownPending) this.disposal = null;
+      throw error;
+    });
     return this.disposal;
   }
 
+  private dataCleanupOwner(): { beginCleanupShutdown(): void; closeCleanup(): Promise<{ phase: "closing" | "closed"; pending: number }> } | undefined {
+    const data = this.kernel.root.get("data") as unknown as { beginCleanupShutdown?: unknown; closeCleanup?: unknown } | undefined;
+    return typeof data?.beginCleanupShutdown === "function" && typeof data.closeCleanup === "function" ? data as { beginCleanupShutdown(): void; closeCleanup(): Promise<{ phase: "closing" | "closed"; pending: number }> } : undefined;
+  }
+
   private async tearDown(): Promise<void> {
+    const [data, cleanup] = await Promise.all([
+      this.dataCleanupOwner()?.closeCleanup(),
+      awaitSessionCleanupShutdown(this).then(() => null, (error: unknown) => error),
+    ]);
+    if (cleanup instanceof SessionCleanupShutdownPending) throw new SessionCleanupShutdownPending(cleanup.pending + (data?.pending ?? 0), cleanup.queued);
+    if (cleanup !== null) throw cleanup;
+    if (data?.phase === "closing") throw new SessionCleanupShutdownPending(data.pending, 0);
     await this.browserAutomationRelay.closeInputs();
     await this.computerAutomationRelay.closeInputs();
     await this.automationConsumer?.stop();
@@ -3703,7 +3737,9 @@ class Host implements IHost {
       return;
     }
     const mine = registry.list({ sessionId }).filter((view) => view.opener === TerminalOpener.Agent && view.ownerSessionId === sessionId);
-    await Promise.all(mine.map((view) => registry.close(view.id)));
+    const settled = await Promise.allSettled(mine.map(view => Promise.resolve().then(() => registry.close(view.id))));
+    const failures = settled.flatMap(result => result.status === "rejected" ? [result.reason] : []);
+    if (failures.length > 0) throw new AggregateError(failures, "agent terminal closures failed");
   }
 
   async closeAllTerminals(notice?: string): Promise<number> {

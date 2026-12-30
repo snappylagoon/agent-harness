@@ -155,6 +155,7 @@ export function buildClient(transport: Transport): AgentClient {
       }
       return fn(...args);
     },
+    getStorageInventory: (options?: CallOptions) => byName.get("config.storage_inventory")!({}, options),
     close: () => transport.close(),
   };
   for (const def of METHOD_LIST) {

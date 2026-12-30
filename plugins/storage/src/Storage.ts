@@ -11,6 +11,7 @@ export class StorageService extends Service implements IStorageService {
   constructor(
     ctx: Context,
     readonly storage: IStorage,
+    readonly openedUrl: string | null = null,
   ) {
     super(ctx, "storage");
   }
@@ -49,6 +50,6 @@ export default definePlugin<IStorageOptions>({
     if (options.createSchema !== false) {
       await storage.createSchema();
     }
-    new StorageService(ctx, storage);
+    new StorageService(ctx, storage, options.url);
   },
 });

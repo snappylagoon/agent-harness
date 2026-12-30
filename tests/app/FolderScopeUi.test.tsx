@@ -3,6 +3,8 @@ import { afterEach, beforeAll, beforeEach, describe, expect, setDefaultTimeout, 
 import { choosePopupOption, cleanup, fireEvent, releaseDom, waitFor, within } from "./Dom";
 
 import { FolderScope } from "@agent-harness/core/SessionFolders";
+import * as Query from "@agent-harness/app/client/Query";
+import { createDemoBackend } from "@agent-harness/app/demo/Backend";
 
 import { chat } from "./ComposerUi";
 
@@ -123,18 +125,39 @@ describe("the Project folders switch", () => {
   });
 
   test("a chat with a project: the switch calls set_project_folders", async () => {
-    const ui = await chat(false);
-    const bound = spyOn(ui.client.sessions.project, "get").mockResolvedValue({ project: { id: "p1" }, workspace: null, writer: null } as never);
-    const set = spyOn(ui.client.session.folders, "setProjectFolders");
-    const dialog = await openDialog(ui);
-    const toggle = await waitFor(() => {
-      const found = within(dialog).getByRole("switch", { name: "Project folders" });
-      expect(found.hasAttribute("data-disabled")).toBe(false);
-      return found;
-    });
-    fireEvent.click(toggle);
-    await waitFor(() => expect(set.mock.calls).toEqual([[{ sessionId: ui.sessionId, enabled: true }]]));
-    expect(bound).toHaveBeenCalled();
-    await waitFor(async () => expect((await ui.client.session.folders.list({ sessionId: ui.sessionId })).projectFoldersEnabled).toBe(true));
+    const demo = createDemoBackend({ validate: true });
+    const { client } = demo;
+    const bound = spyOn(client.sessions.project, "get");
+    const set = spyOn(client.session.folders, "setProjectFolders");
+    const queries = Query.createQueryClient();
+    const createQueries = spyOn(Query, "createQueryClient").mockReturnValue(queries);
+    let ui: Ui | undefined;
+    try {
+      ui = await chat(false, [], { connection: { client, mode: "demo", label: "Fixture", dispose: () => client.close() } });
+      const { sessionId } = ui;
+      expect(createQueries).toHaveBeenCalled();
+      bound.mockResolvedValue({ project: { id: "p1" }, workspace: null, writer: null } as never);
+      // App resolves the unbound chat route before the fixture changes its binding.
+      // Reset only the binding query, cancelling any initial request and fetching
+      // the mock before the composer opens the real folders dialog.
+      await queries.resetQueries({ queryKey: Query.keys.sessions.project(sessionId), exact: true });
+      const dialog = await openDialog(ui);
+      const toggle = await waitFor(() => {
+        const found = within(dialog).getByRole("switch", { name: "Project folders" });
+        expect(found.hasAttribute("data-disabled")).toBe(false);
+        return found;
+      });
+      fireEvent.click(toggle);
+      await waitFor(() => expect(set.mock.calls).toEqual([[{ sessionId, enabled: true }]]));
+      expect(bound).toHaveBeenCalled();
+      await waitFor(async () => expect((await client.session.folders.list({ sessionId })).projectFoldersEnabled).toBe(true));
+    } finally {
+      ui?.view.unmount();
+      createQueries.mockRestore();
+      queries.clear();
+      bound.mockRestore();
+      set.mockRestore();
+      await client.close();
+    }
   });
 });

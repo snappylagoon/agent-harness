@@ -112,6 +112,11 @@ export interface DataHostBindings {
   readonly profileOf: typeof import("@agent-harness/sessions").profileOf;
   readonly vectorsOf: typeof import("@agent-harness/sessions").vectorsOf;
   readonly blobKey: typeof import("@agent-harness/sessions").blobKey;
+  readonly stageBlobBytes: typeof import("@agent-harness/sessions/services").stageBlobBytes;
+  readonly registerBlobWriter: typeof import("@agent-harness/sessions/services").registerBlobWriter;
+  readonly publishBlobWriter: typeof import("@agent-harness/sessions/services").publishBlobWriter;
+  readonly settleBlobWriterFailure: typeof import("@agent-harness/sessions/services").settleBlobWriterFailure;
+  readonly collectOwnedFileBlobs: typeof import("@agent-harness/sessions/services").collectOwnedFileBlobs;
 }
 
 /** Factories stay in the host; plugins register the returned runtimes themselves. */

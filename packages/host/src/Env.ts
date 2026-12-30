@@ -16,6 +16,7 @@ import { selfEditCandidatePlugins } from "./selfedit/CandidatePlugins";
 
 export type EnvFixed = {
   readonly worker: string;
+  readonly beginCleanupActivity?: SessionEnv["beginCleanupActivity"];
   readonly codexQuotaObserver?: CodexQuotaObserver;
   readonly agents: IAgentSource | null;
   readonly turnWorkflow?: SessionEnv["turnWorkflow"];
@@ -126,6 +127,7 @@ export function liveSessionEnv(
     taskFolders: fixed.taskFolders ?? null,
     workspaceProbe: fixed.workspaceProbe ?? null,
     worker: fixed.worker,
+    ...(fixed.beginCleanupActivity === undefined ? {} : { beginCleanupActivity: fixed.beginCleanupActivity }),
     selfEditCandidatePlugins,
     scrubText: (text: string) => secretTools.scrub(scrubbed(text)).text,
     get assignmentLifecycle() {

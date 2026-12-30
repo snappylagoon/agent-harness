@@ -7,7 +7,8 @@ import { readAutomationBytes, type AutomationTransactions } from "./AutomationAr
 import { browserActionAuthorized, getBrowserRecord, type BrowserServiceAuthority } from "./BrowserAutomation";
 import { attachFile, requireFileStore } from "./SessionFiles";
 import { releaseFileBlobs } from "./SessionFileBlobs";
-import { loadSession, type SessionEnv } from "./Support";
+import { putOwnedBlob } from "./BlobOwnership";
+import { loadSession, withSessionCleanupActivity, type SessionEnv } from "./Support";
 import { SessionAction } from "../Access";
 
 export const BROWSER_CAPTURE_LIMITS = { count: 32, totalBytes: 64 * 1024 * 1024 } as const;
@@ -67,18 +68,21 @@ export class BrowserCaptureService {
     await this.persist(id, operation);
   }
   async persist(id: string, operation: BrowserControllerOperation): Promise<void> {
+    return withSessionCleanupActivity(this.transaction, () => this.persistOwned(id, operation));
+  }
+  private async persistOwned(id: string, operation: BrowserControllerOperation): Promise<void> {
     await operation.assertCurrent();
     const staged = await this.transaction(async env => {
       operation.signal.throwIfAborted();
       const capture = await env.uow.browserAutomation.get(id);
       if (capture?.kind !== "capture" || capture.state.phase === "cleaned" || capture.state.phase === "cleanup_pending" || capture.state.phase === "discarded" || capture.state.phase === "awaiting_bytes") return conflict();
       if (capture.state.phase !== "ready") await pending(env, capture.actionId, this.authority());
-      return { capture, store: requireFileStore(env) };
+      return { capture, beginCleanupActivity: env.beginCleanupActivity, store: requireFileStore(env) };
     });
     if (staged.capture.state.phase === "ready") return;
     if (staged.capture.state.phase !== "staged" && staged.capture.state.phase !== "stored") return conflict();
     const data = Buffer.from(staged.capture.state.dataBase64, "base64"); verify(data, staged.capture.candidate);
-    const blob = await withTimeout(30, () => staged.store.put({ tenant: staged.capture.tenant, data, sha256: staged.capture.candidate.sha256, maxBytes: staged.capture.candidate.bytes }));
+    const blob = await withTimeout(30, () => putOwnedBlob(work => this.transaction(env => work(env.uow)), staged.store, { tenant: staged.capture.tenant, data, sha256: staged.capture.candidate.sha256, maxBytes: staged.capture.candidate.bytes }, "BrowserCaptures:" + id, staged.beginCleanupActivity));
     if (blob.bytes !== data.byteLength || blob.sha256 !== staged.capture.candidate.sha256) refused("browser capture store metadata mismatch");
     await operation.assertCurrent();
     await this.transaction(async env => {
@@ -123,18 +127,21 @@ export class BrowserCaptureService {
     });
   }
   async reconcile(id: string): Promise<void> {
+    return withSessionCleanupActivity(this.transaction, () => this.reconcileOwned(id));
+  }
+  private async reconcileOwned(id: string): Promise<void> {
     const staged = await this.transaction(async env => {
       const capture = await env.uow.browserAutomation.get(id);
       if (capture?.kind !== "capture" || capture.nativeRelease !== "released" || capture.state.phase === "ready" || capture.state.phase === "cleaned" || capture.state.phase === "discarded" || capture.state.phase === "awaiting_bytes") return null;
       const action = await env.uow.browserAutomation.get(capture.actionId);
       if (action?.kind === "action" && action.state.phase === "capture_pending" && action.request.deadlineAt > env.clock.now().getTime() && await browserActionAuthorized(env, action, this.authority())) return null;
-      return { capture, store: requireFileStore(env) };
+      return { capture, beginCleanupActivity: env.beginCleanupActivity, store: requireFileStore(env) };
     });
     if (!staged) return;
     let blobKey: string;
     if (staged.capture.state.phase === "staged") {
       const data = Buffer.from(staged.capture.state.dataBase64, "base64"); verify(data, staged.capture.candidate);
-      blobKey = (await withTimeout(30, () => staged.store.put({ tenant: staged.capture.tenant, data, sha256: staged.capture.candidate.sha256, maxBytes: staged.capture.candidate.bytes }))).key;
+      blobKey = (await withTimeout(30, () => putOwnedBlob(work => this.transaction(env => work(env.uow)), staged.store, { tenant: staged.capture.tenant, data, sha256: staged.capture.candidate.sha256, maxBytes: staged.capture.candidate.bytes }, "BrowserCaptures:" + id, staged.beginCleanupActivity))).key;
     } else if (staged.capture.state.phase === "stored" || staged.capture.state.phase === "cleanup_pending") blobKey = staged.capture.state.blobKey;
     else return;
     await this.transaction(async env => {

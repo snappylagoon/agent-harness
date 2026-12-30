@@ -863,6 +863,326 @@ export const messages: Messages = {
   "app.settings.search": [
     "Sëëáárch sëëttïïngs"
   ],
+  "app.settings.storage.cache": [
+    "Cááchëë"
+  ],
+  "app.settings.storage.cancelled": [
+    "Scáán cááncëëllëëd"
+  ],
+  "app.settings.storage.candidateHelp": [
+    "Côôüünts áánd bytëës côôvëër ôônly ôôbsëërvëëd fïïlëës páást thëëïïr hôôst rëëtëëntïïôôn pôôlïïcy. Côôvëëráágëë mááy bëë ïïncôômplëëtëë: zëërôô ëëlïïgïïblëë ôôbsëërváátïïôôns dôô nôôt rüülëë ôôüüt ëëlïïgïïblëë fïïlëës ëëlsëëwhëërëë. Thëësëë bytëës áárëë nôôt áá güüááráántëëëë ôôf rëëclááïïmááblëë dïïsk spáácëë ôôr pëërmïïssïïôôn tôô dëëlëëtëë."
+  ],
+  "app.settings.storage.categories": [
+    "Stôôráágëë cáátëëgôôrïïëës — ôôbsëërvëëd fïïlëës ôônly"
+  ],
+  "app.settings.storage.category": [
+    "Cáátëëgôôry"
+  ],
+  "app.settings.storage.checkpointCache": [
+    "Chëëckpôôïïnt cááchëë"
+  ],
+  "app.settings.storage.complete": [
+    "ÁÁpprôôvëëd-áárëëáá scáán côômplëëtëëd. ËËxclüüdëëd áárëëáás áárëë ôôüütsïïdëë thïïs ïïnvëëntôôry."
+  ],
+  "app.settings.storage.depthLimit": [
+    "Scáán dëëpth lïïmïït rëëááchëëd"
+  ],
+  "app.settings.storage.diagnostic": [
+    "Dïïáágnôôstïïc"
+  ],
+  "app.settings.storage.durationDays": [
+    [
+      "days",
+      "plural",
+      {
+        "one": [
+          "Côônfïïgüürëëd rëëtëëntïïôôn: ",
+          [
+            "value"
+          ],
+          " dááy"
+        ],
+        "other": [
+          "Côônfïïgüürëëd rëëtëëntïïôôn: ",
+          [
+            "value"
+          ],
+          " dááys"
+        ]
+      }
+    ]
+  ],
+  "app.settings.storage.durationUnavailable": [
+    "Rëëtëëntïïôôn düüráátïïôôn üünáávááïïlááblëë"
+  ],
+  "app.settings.storage.eligible": [
+    "ËËlïïgïïblëë áámôông ôôbsëërvëëd fïïlëës ôônly"
+  ],
+  "app.settings.storage.empty": [
+    "Nôô fïïlëës wëërëë ôôbsëërvëëd ïïn thëë áápprôôvëëd áárëëáás. ËËxclüüdëëd ôôr üünscáánnëëd áárëëáás mááy stïïll côôntááïïn dáátáá."
+  ],
+  "app.settings.storage.entryLimit": [
+    "Scáán ëëntry lïïmïït rëëááchëëd"
+  ],
+  "app.settings.storage.excluded": [
+    "Hôôst ëëxclüüsïïôôn"
+  ],
+  "app.settings.storage.failed": [
+    "ÏÏnvëëntôôry côôüüld nôôt bëë lôôáádëëd. Chëëck yôôüür côônnëëctïïôôn áánd ôôpëëráátôôr ááccëëss, thëën rëëtry."
+  ],
+  "app.settings.storage.fileBytes": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          "#",
+          " fïïlëë"
+        ],
+        "other": [
+          "#",
+          " fïïlëës"
+        ]
+      }
+    ],
+    " · ",
+    [
+      "bytes"
+    ]
+  ],
+  "app.settings.storage.fileCount": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          "#",
+          " fïïlëë"
+        ],
+        "other": [
+          "#",
+          " fïïlëës"
+        ]
+      }
+    ]
+  ],
+  "app.settings.storage.generated": [
+    "ÔÔbsëërvëëd áát ",
+    [
+      "at"
+    ]
+  ],
+  "app.settings.storage.help": [
+    "Prëëvïïëëw ôôbsëërvëëd stôôráágëë áánd rëëtëëntïïôôn ëëlïïgïïbïïlïïty ïïn áápprôôvëëd hôôst áárëëáás."
+  ],
+  "app.settings.storage.hostDiagnostics": [
+    "Hôôst dïïáágnôôstïïcs"
+  ],
+  "app.settings.storage.idle": [
+    "Chôôôôsëë Rëëfrëësh ïïnvëëntôôry tôô scáán áápprôôvëëd hôôst áárëëáás. Nôô scáán rüüns ááüütôômáátïïcáálly."
+  ],
+  "app.settings.storage.invalidMetadata": [
+    "ÏÏnváálïïd mëëtáádáátáá ôôr háárd-lïïnkëëd fïïlëë"
+  ],
+  "app.settings.storage.issues": [
+    "Scáán ïïssüüëës"
+  ],
+  "app.settings.storage.keepPolicy": [
+    "Këëëëp pôôlïïcy"
+  ],
+  "app.settings.storage.linkedPath": [
+    "Lïïnkëëd pááth skïïppëëd"
+  ],
+  "app.settings.storage.loading": [
+    "Scáánnïïng áápprôôvëëd hôôst áárëëáás…"
+  ],
+  "app.settings.storage.logicalBytes": [
+    "Fïïlëë lëëngths côôüüntëëd pëër náámëë, nôôt áállôôcáátëëd dïïsk spáácëë ôôr tôôtáál dëëvïïcëë üüsáágëë."
+  ],
+  "app.settings.storage.manualData": [
+    "Prôôtëëctëëd dáátáá, máánáágëëd thrôôüügh ïïts ôôwnïïng fëëáátüürëë; nôô ááüütôômáátïïc clëëáánüüp."
+  ],
+  "app.settings.storage.missingRoot": [
+    "Côônfïïgüürëëd rôôôôt mïïssïïng"
+  ],
+  "app.settings.storage.noAgePolicy": [
+    "Nôô ááüütôômáátïïc áágëë pôôlïïcy rëëpôôrtëëd; këëëëp áánd prôôtëëctïïôôn rüülëës stïïll áápply."
+  ],
+  "app.settings.storage.noDelete": [
+    "Rëëáád-ôônly ôôbsëërváátïïôôns. Clëëáánüüp ááctïïôôns áárëë üünáávááïïlááblëë."
+  ],
+  "app.settings.storage.notConfigured": [
+    "Nôô áápprôôvëëd stôôráágëë rôôôôt côônfïïgüürëëd"
+  ],
+  "app.settings.storage.observed": [
+    "ÔÔbsëërvëëd lôôgïïcáál bytëës"
+  ],
+  "app.settings.storage.observedFiles": [
+    "ÔÔbsëërvëëd fïïlëës"
+  ],
+  "app.settings.storage.outOfScope": [
+    "ËËxclüüdëëd frôôm thïïs ïïnvëëntôôry"
+  ],
+  "app.settings.storage.ownerUnavailable": [
+    "Stôôráágëë ôôwnëër üünáávááïïlááblëë"
+  ],
+  "app.settings.storage.partial": [
+    "ÏÏncôômplëëtëë scáán"
+  ],
+  "app.settings.storage.partialHelp": [
+    "ÔÔnly ôôbsëërvëëd fïïlëës áárëë côôüüntëëd. Thëërëë ïïs nôô whôôlëë-rôôôôt tôôtáál; üünscáánnëëd ôôr ëëxclüüdëëd áárëëáás háávëë üünknôôwn sïïzëë."
+  ],
+  "app.settings.storage.persistent": [
+    "Pëërsïïstëënt"
+  ],
+  "app.settings.storage.preview": [
+    "ÏÏnvëëntôôry prëëvïïëëw"
+  ],
+  "app.settings.storage.protected": [
+    "Prôôtëëctëëd fïïlëës"
+  ],
+  "app.settings.storage.protectedClassification": [
+    "Prôôtëëctëëd stôôráágëë cáátëëgôôry"
+  ],
+  "app.settings.storage.provenance": [
+    "Prôôvëënááncëë"
+  ],
+  "app.settings.storage.reasonCount": [
+    [
+      "reason"
+    ],
+    ": ",
+    [
+      "count",
+      "number"
+    ]
+  ],
+  "app.settings.storage.refresh": [
+    "Rëëfrëësh ïïnvëëntôôry"
+  ],
+  "app.settings.storage.refreshing": [
+    "Rëëfrëëshïïng ïïnvëëntôôry… Thëë prëëvïïôôüüs snáápshôôt rëëmááïïns vïïsïïblëë áánd mááy bëë ôôüütdáátëëd."
+  ],
+  "app.settings.storage.retention": [
+    "Rëëtëëntïïôôn pôôlïïcy"
+  ],
+  "app.settings.storage.retentionCounts": [
+    "Këëëëp: ",
+    [
+      "keep",
+      "number"
+    ],
+    ". ÁÁgëë-báásëëd: ",
+    [
+      "age",
+      "number"
+    ],
+    ". ËËxpïïrëëd: ",
+    [
+      "expired",
+      "number"
+    ],
+    "."
+  ],
+  "app.settings.storage.retentionHelp": [
+    "Düüráátïïôôns dëëscrïïbëë côônfïïgüürëëd hôôst áágëë pôôlïïcïïëës, nôôt dëëlëëtïïôôn pëërmïïssïïôôn. Sôôüürcëë áávááïïláábïïlïïty áánd prôôtëëctïïôôn rüülëës stïïll áápply; mïïssïïng düüráátïïôôns áárëë üünáávááïïlááblëë."
+  ],
+  "app.settings.storage.retry": [
+    "Rëëtry ïïnvëëntôôry"
+  ],
+  "app.settings.storage.scanIncomplete": [
+    "Sôôüürcëë scáán ïïncôômplëëtëë"
+  ],
+  "app.settings.storage.selectionLimit": [
+    "Sôôüürcëë sëëlëëctïïôôn lïïmïït rëëááchëëd"
+  ],
+  "app.settings.storage.sensitive": [
+    "Sëënsïïtïïvëë"
+  ],
+  "app.settings.storage.sessionData": [
+    "Sëëssïïôôn dáátáá ôôüütsïïdëë thëë sëëlëëctëëd sôôüürcëë scôôpëë"
+  ],
+  "app.settings.storage.sessionJsonl": [
+    "Sëëssïïôôn JSÔÔNL"
+  ],
+  "app.settings.storage.snapshot": [
+    "Thïïs ïïs áá snáápshôôt. Fïïlëës mááy háávëë cháángëëd sïïncëë thëë scáán; rëëfrëësh tôô üüpdáátëë."
+  ],
+  "app.settings.storage.source": [
+    "Sôôüürcëë"
+  ],
+  "app.settings.storage.sourceComplete": [
+    "ÏÏnspëëctëëd"
+  ],
+  "app.settings.storage.sourceCoverage": [
+    "Sôôüürcëë côôvëëráágëë"
+  ],
+  "app.settings.storage.sourceFallback": [
+    "Thïïs hôôst dïïd nôôt rëëpôôrt sôôüürcëë côôvëëráágëë. Cáátëëgôôry váálüüëës dëëscrïïbëë ôôbsëërvëëd fïïlëës ôônly."
+  ],
+  "app.settings.storage.sourceHelp": [
+    "Côôvëëráágëë ïïnclüüdëës ôônly hôôst-sëëlëëctëëd, ôôwnëër-áápprôôvëëd dáátáá. ÜÜnáávááïïlááblëë áánd ïïncôômplëëtëë sôôüürcëës háávëë üünknôôwn bytëë tôôtááls; mëëáásüürëëd zëërôô ïïs shôôwn ôônly fôôr ïïnspëëctëëd sôôüürcëës."
+  ],
+  "app.settings.storage.sourcePartial": [
+    "ÏÏncôômplëëtëë côôvëëráágëë"
+  ],
+  "app.settings.storage.sourceProtected": [
+    "Prôôtëëctëëd"
+  ],
+  "app.settings.storage.sourceStatus": [
+    "Côôvëëráágëë stáátüüs"
+  ],
+  "app.settings.storage.speechModels": [
+    "Spëëëëch môôdëëls"
+  ],
+  "app.settings.storage.stale": [
+    "Rëëfrëësh fááïïlëëd. Thëë prëëvïïôôüüs snáápshôôt rëëmááïïns vïïsïïblëë áánd ïïs ôôüütdáátëëd. Rëëtry tôô gëët áá nëëw ôôbsëërváátïïôôn."
+  ],
+  "app.settings.storage.tenantData": [
+    "Tëënáánt dáátáá"
+  ],
+  "app.settings.storage.tenantIsolation": [
+    "ÜÜnáávááïïlááblëë: tëënáánt ïïsôôláátïïôôn ïïs nôôt ëëstááblïïshëëd; nôô scáán wáás ááttëëmptëëd."
+  ],
+  "app.settings.storage.timeLimit": [
+    "Scáán tïïmëë lïïmïït rëëááchëëd"
+  ],
+  "app.settings.storage.title": [
+    "Stôôráágëë & Clëëáánüüp"
+  ],
+  "app.settings.storage.toolOutput": [
+    "Tôôôôl ôôüütpüüt"
+  ],
+  "app.settings.storage.transient": [
+    "Tráánsïïëënt"
+  ],
+  "app.settings.storage.unapprovedRoots": [
+    "ÜÜnáápprôôvëëd stôôráágëë áárëëáás"
+  ],
+  "app.settings.storage.unattributedExcluded": [
+    "Páártïïáál prôôvëënááncëë côôvëëráágëë: ôôthëër tïïmëëlïïnëës, ôôrpháánëëd áánd üünááttrïïbüütëëd dáátáá áárëë ëëxclüüdëëd."
+  ],
+  "app.settings.storage.unavailable": [
+    "ÜÜnáávááïïlááblëë"
+  ],
+  "app.settings.storage.unknown": [
+    "ÜÜnknôôwn"
+  ],
+  "app.settings.storage.unknownProducer": [
+    "Nôô rëëgïïstëërëëd prôôdüücëër"
+  ],
+  "app.settings.storage.unreadable": [
+    "Mëëtáádáátáá côôüüld nôôt bëë rëëáád"
+  ],
+  "app.settings.storage.unsafeRoot": [
+    "ÜÜnsááfëë rôôôôt skïïppëëd"
+  ],
+  "app.settings.storage.unsupportedType": [
+    "ÜÜnsüüppôôrtëëd fïïlëë typëë skïïppëëd"
+  ],
+  "app.settings.storage.withinRetention": [
+    "Wïïthïïn rëëtëëntïïôôn pëërïïôôd"
+  ],
   "app.settings.system": [
     "Systëëm"
   ],

@@ -46,6 +46,8 @@ export type SessionEnv = {
   readonly harnesses: AiHarnessRegistry;
   readonly trace: TraceSettings | null;
   readonly files: IFileStore | null;
+  /** Runtime owner lease; finish only after actual native I/O and publication settle. */
+  readonly beginCleanupActivity?: () => () => void;
   readonly extractors: FileExtractors | null;
   readonly secrets: ISecretStore | null;
   readonly redactor: ISecretRedactor | null;
@@ -223,4 +225,13 @@ export function wakeTurnAfterCommit(env: SessionEnv, turnId: string): void {
   } else {
     env.uow.afterCommit(wake);
   }
+}
+
+/** Keep multi-transaction capture/artifact cleanup mounted through actual completion. */
+export async function withSessionCleanupActivity<T>(transaction: <R>(work: (env: SessionEnv) => Promise<R>) => Promise<R>, work: () => Promise<T>): Promise<T> {
+  let finish: (() => void) | undefined;
+  try {
+    await transaction(async env => { finish = env.beginCleanupActivity?.(); });
+    return await work();
+  } finally { finish?.(); }
 }

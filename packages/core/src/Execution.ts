@@ -408,7 +408,10 @@ export type ChatRoute = {
 };
 
 /** Normalized snapshot and wire usage describe the same request; never add them. */
-export type ChatBindingResult = ChatResult & { readonly usageSnapshot?: import("./generation/UsageSnapshot").AiUsageSnapshot };
+export type ChatBindingResult = ChatResult & {
+  readonly usageSnapshot?: import("./generation/UsageSnapshot").AiUsageSnapshot;
+  readonly providerStopReason?: string;
+};
 
 export type ChatStreamPiece = {
   readonly usageSnapshot?: import("./generation/UsageSnapshot").AiUsageSnapshot;

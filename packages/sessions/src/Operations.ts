@@ -21,9 +21,12 @@ export type { ReadSessionHistoryInput, ReadSessionHistoryResult } from "./servic
 export { seedSessionTypes } from "./services/SessionSeed";
 export { executeNextTurn } from "./services/SessionTurns";
 export { searchSessionMemory } from "./services/SessionMemory";
-export { collectFileBlobs, releaseFileBlobs, type CollectFileBlobsInput, type FileBlobReport } from "./services/SessionFileBlobs";
+export { collectFileBlobs, collectOwnedFileBlobs, releaseFileBlobs, type CollectFileBlobsInput, type FileBlobReport } from "./services/SessionFileBlobs";
+export { stageBlobBytes, registerBlobWriter, publishBlobWriter, settleBlobWriterFailure, type RegisteredBlobWrite, type BlobWriterFailure } from "./services/BlobOwnership";
+export { pendingSessionTraceCleanup, recordSessionTraceCleanup, SessionTraceCleanupPhase, type TraceCleanupOutcome } from "./services/SessionTraceCleanup";
+export { purgeTrace, sessionPrefix } from "./Trace";
 export { attachFile, deleteSessionFile, getSessionFile, listSessionFiles, readSessionFile, type AttachFileInput, type ListSessionFilesInput, type ReadSessionFileInput, type ReadSessionFileOutput, type SessionFileInput } from "./services/SessionFiles";
-export { type SessionEnv, createSessionEnv } from "./services/Support";
+export { type SessionEnv, createSessionEnv, withSessionCleanupActivity } from "./services/Support";
 export { drainBackground, drainIngestion, ingestPending, ingestStateAtAttach, type BackgroundDrain, type IngestDrain, type IngestOutcome } from "./services/SessionFileIngest";
 
 export { editSessionMemory, getSessionMemory, importSessionMemories, listSessionMemory, removeSessionMemory, sessionMemoryMembers, type EditSessionMemoryInput, type EditSessionMemoryOutput, type GetSessionMemoryInput, type GetSessionMemoryOutput, type ImportSessionMemoriesInput, type ImportSessionMemoriesOutput, type ListSessionMemoryInput, type ListSessionMemoryOutput, type RemoveSessionMemoryInput, type RemoveSessionMemoryOutput, type SessionMemoryMembersInput, type SessionMemoryMembersOutput } from "./services/SessionMemory";

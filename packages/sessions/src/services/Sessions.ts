@@ -14,7 +14,10 @@ import {
   SessionState,
 } from "../records";
 import type { Session, SessionFileBlob, SessionTimeline, SessionTurn } from "../records";
-import { sessionPrefix } from "../Trace";
+import { assertTraceIdle, sessionPrefix } from "../Trace";
+import { queueSessionFileBlobCleanup } from "./SessionFileBlobs";
+import { retireSessionId, sessionIdRetired } from "./SessionDeletionIdentity";
+import { queueSessionTraceCleanup, sessionTraceIdReserved } from "./SessionTraceCleanup";
 import { inheritedChildLabels } from "./ChildReasoning";
 import { bindAgentToSession } from "./SessionAgentBinding";
 import { bindProjectToSession, resolveSessionProject } from "./SessionProjectBinding";
@@ -86,7 +89,17 @@ export async function createSession(env: SessionEnv, input: CreateSessionInput):
       return await alreadyMade(env, seen, input.caller);
     }
   }
+  if (input.sessionId !== undefined && await sessionIdRetired(env, input.sessionId)) {
+    throw new SessionConflict(AiErrorCode.VersionConflict, "this deleted session id is retained for runtime cleanup");
+  }
+  if (input.sessionId !== undefined && await sessionTraceIdReserved(env, input.sessionId)) {
+    throw new SessionConflict(AiErrorCode.VersionConflict, "this session id conflicts with a recorded trace namespace");
+  }
   const project = input.project === undefined ? null : await resolveSessionProject(env, input.caller, tenant, input.project, input.workspace);
+  if (input.parentSessionId !== undefined && input.parentSessionId !== null) {
+    const parent = await uow.sessions.get(input.parentSessionId, { lock: true });
+    requireInput(parent !== null && parent.tenant === tenant, "parent session is unavailable in this tenant");
+  }
   const title = input.title ?? null;
   const session = newSession({
     ...(input.sessionId === undefined ? {} : { id: input.sessionId }),
@@ -420,11 +433,26 @@ export type DeleteSessionOutput = {
   readonly deletedSessionIds: readonly string[];
 };
 
+/** Read every automation record under the deletion session lock. */
+async function deletionRecords<T extends { id: string }>(load: (afterId?: string) => Promise<T[]>): Promise<T[]> {
+  const records: T[] = [];
+  let afterId: string | undefined;
+  for (;;) {
+    const page = await load(afterId);
+    if (page.length === 0) return records;
+    const next = page.at(-1)!.id;
+    if (afterId !== undefined && next <= afterId) throw new SessionConflict(AiErrorCode.VersionConflict, "automation deletion cursor did not advance");
+    records.push(...page);
+    if (page.length < 200) return records;
+    afterId = next;
+  }
+}
+
 export async function deleteWithFacts(env: SessionEnv, sessionId: string, blobs: SessionFileBlob[] = []): Promise<number> {
   const facts = (await env.uow.memories.ofSession(sessionId)).map((fact) => fact.id);
-  const captures = await env.uow.browserAutomation.list("capture", sessionId, 200);
+  const captures = await deletionRecords(afterId => env.uow.browserAutomation.list("capture", sessionId, 200, afterId));
   await env.uow.browserAutomation.deleteForSession(sessionId);
-  const computerCaptures = await env.uow.computerAutomation.list("capture", sessionId, 200);
+  const computerCaptures = await deletionRecords(afterId => env.uow.computerAutomation.list("capture", sessionId, 200, afterId));
   await env.uow.computerAutomation.deleteForSession(sessionId);
   for (const capture of captures) if (capture.kind === "capture" && (capture.state.phase === "ready" || capture.state.phase === "cleaned") && await env.uow.sessionFiles.countRefs(capture.tenant, capture.candidate.sha256) === 0) blobs.push({ tenant: capture.tenant, sha256: capture.candidate.sha256, storeKey: capture.state.blobKey });
   for (const capture of computerCaptures) if (capture.kind === "capture" && (capture.state.phase === "ready" || capture.state.phase === "cleaned") && await env.uow.sessionFiles.countRefs(capture.tenant, capture.candidate.sha256) === 0) blobs.push({ tenant: capture.tenant, sha256: capture.candidate.sha256, storeKey: capture.state.blobKey });
@@ -436,9 +464,13 @@ export async function deleteWithFacts(env: SessionEnv, sessionId: string, blobs:
 }
 
 async function refuseWhileBusy(env: SessionEnv, session: Session): Promise<void> {
-  if ((await env.uow.browserAutomation.list("capture", session.id, 200)).some(record => record.kind === "capture" && (record.nativeRelease !== "released" || record.state.phase !== "cleaned" && record.state.phase !== "ready" && record.state.phase !== "discarded"))) throw new SessionConflict(AiErrorCode.VersionConflict, "reconcile browser capture staging and native buffer release before deleting this session");
-  if ((await env.uow.browserAutomation.list("page", session.id, 200)).some(record => record.kind === "page" && record.cleanup.phase !== "confirmed")) throw new SessionConflict(AiErrorCode.VersionConflict, "confirm exact native browser page cleanup before deleting this session");
-  if ((await env.uow.computerAutomation.list("capture", session.id, 200)).some(record => record.kind === "capture" && (record.nativeRelease !== "released" || record.state.phase !== "cleaned" && record.state.phase !== "ready" && record.state.phase !== "discarded"))) throw new SessionConflict(AiErrorCode.VersionConflict, "reconcile computer capture staging and native buffer release before deleting this session");
+  if (env.trace !== null) {
+    try { assertTraceIdle(env.trace.store, sessionPrefix(session.id)); }
+    catch { throw new SessionConflict("turn_running", "a trace writer is still active; wait for it to close before deleting its session"); }
+  }
+  if ((await deletionRecords(afterId => env.uow.browserAutomation.list("capture", session.id, 200, afterId))).some(record => record.kind === "capture" && (record.nativeRelease !== "released" || record.state.phase !== "cleaned" && record.state.phase !== "ready" && record.state.phase !== "discarded"))) throw new SessionConflict(AiErrorCode.VersionConflict, "reconcile browser capture staging and native buffer release before deleting this session");
+  if ((await deletionRecords(afterId => env.uow.browserAutomation.list("page", session.id, 200, afterId))).some(record => record.kind === "page" && record.cleanup.phase !== "confirmed")) throw new SessionConflict(AiErrorCode.VersionConflict, "confirm exact native browser page cleanup before deleting this session");
+  if ((await deletionRecords(afterId => env.uow.computerAutomation.list("capture", session.id, 200, afterId))).some(record => record.kind === "capture" && (record.nativeRelease !== "released" || record.state.phase !== "cleaned" && record.state.phase !== "ready" && record.state.phase !== "discarded"))) throw new SessionConflict(AiErrorCode.VersionConflict, "reconcile computer capture staging and native buffer release before deleting this session");
   if (await env.uow.automationRuns.hasActive(session.id) || await env.uow.automationArtifacts.hasPending(session.id)) throw new SessionConflict(AiErrorCode.VersionConflict, "cancel active automation and reconcile artifact staging before deleting this session");
   if (session.state === SessionState.Suspended) {
     throw new SessionConflict("session_state", "cancel the waiting turn before deleting its session");
@@ -449,17 +481,30 @@ async function refuseWhileBusy(env: SessionEnv, session: Session): Promise<void>
 }
 
 export async function deleteSession(env: SessionEnv, input: DeleteSessionInput): Promise<DeleteSessionOutput> {
-  const session = await loadSession(env, input.sessionId, input.caller, { lock: true, action: SessionAction.Admin });
-  await refuseWhileBusy(env, session);
-  const started = await startedBy(env, session);
-  for (const child of started) {
-    await refuseWhileBusy(env, child);
+  const observed = await loadSession(env, input.sessionId, input.caller, { action: SessionAction.Admin });
+  const observedTree = [observed, ...await startedBy(env, observed)];
+  const ids = observedTree.map(row => row.id).sort();
+  // Child creation and turn admission hold their session/parent row. Acquire every
+  // deletion row in one deterministic order, then rediscover the tree under locks.
+  const locked = new Map<string, Session>();
+  for (const id of ids) {
+    const row = await env.uow.sessions.get(id, { lock: true });
+    if (row === null) throw new SessionConflict(AiErrorCode.VersionConflict, "session tree changed; retry deletion");
+    locked.set(id, row);
   }
+  const session = await loadSession(env, input.sessionId, input.caller, { action: SessionAction.Admin });
+  const started = await startedBy(env, session);
+  const currentIds = [session.id, ...started.map(row => row.id)].sort();
+  if (currentIds.length !== ids.length || currentIds.some((id, index) => id !== ids[index])) throw new SessionConflict(AiErrorCode.VersionConflict, "session tree changed; retry deletion");
+  for (const id of ids) await refuseWhileBusy(env, locked.get(id)!);
   let forks = 0;
   const fileBlobs: SessionFileBlob[] = [];
-  for (const gone of [...started.reverse(), session]) {
+  for (const gone of [...[...started].reverse(), session]) {
+    await retireSessionId(env, gone.id);
+    await queueSessionTraceCleanup(env, gone.id);
     forks += await deleteWithFacts(env, gone.id, fileBlobs);
   }
+  await queueSessionFileBlobCleanup(env, fileBlobs);
   emitSessionEnd(env, session, { reason: "deleted", fromState: session.state, toState: null });
   for (const gone of [session, ...started]) {
     cancelFactsJobsOf(gone.id);

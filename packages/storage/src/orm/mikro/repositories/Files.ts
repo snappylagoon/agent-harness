@@ -2,7 +2,6 @@
 import { FileIngestError, FileIngestState, IngestEventKind, ingestSources, ingestTarget } from "@agent-harness/sessions";
 import type { ISessionUnitOfWork, SessionFile, SessionFileBlob } from "@agent-harness/sessions";
 import { SessionFileEntity } from "../Entities";
-import { AutomationArtifactEntity, AutomationArtifactWriteEntity, BrowserAutomationRecordEntity, ComputerAutomationRecordEntity } from "../EntitiesAutomation";
 import type { MikroUnit } from "../Unit";
 import { MikroSessionFileUnits } from "./FileUnits";
 import { run, select } from "./Support";
@@ -46,12 +45,21 @@ export class MikroSessionFiles implements ISessionFiles {
   }
 
   async countRefs(tenant: string, sha256: string): Promise<number> {
-    const files = await this.unit.count(SessionFileEntity, { tenant, sha256, deletedAt: null });
-    const artifacts = await this.unit.count(AutomationArtifactEntity, { tenant, sha256 });
-    const staged = await this.unit.count(AutomationArtifactWriteEntity, { tenant, sha256, phase: { $nin: ["attached", "cleaned"] } });
-    const browser = await this.unit.count(BrowserAutomationRecordEntity, { tenant, sha256, kind: "capture", phase: { $in: ["staged", "stored", "ready"] } });
-    const computer = await this.unit.count(ComputerAutomationRecordEntity, { tenant, sha256, kind: "capture", phase: { $in: ["staged", "stored", "ready"] } });
-    return files + artifacts + staged + browser + computer;
+    // Legacy Windows case/trailing-dot aliases must also count. Any non-ASCII
+    // tenant with the same hash is retained conservatively across DB collations.
+    const nonAscii = this.unit.dialect === "postgres" ? "octet_length(blob_tenant) <> length(blob_tenant)" : "length(cast(blob_tenant as blob)) <> length(blob_tenant)";
+    const statement = [
+      "select count(*) as n from (",
+      "select tenant as blob_tenant from session_files where sha256 = ? and deleted_at is null",
+      "union all select tenant as blob_tenant from automation_artifacts where sha256 = ?",
+      "union all select tenant as blob_tenant from automation_artifact_writes where sha256 = ? and phase not in ('attached', 'cleaned', 'cleanup_required')",
+      "union all select tenant as blob_tenant from browser_automation_records where sha256 = ? and kind = 'capture' and phase in ('staged', 'stored', 'ready')",
+      "union all select tenant as blob_tenant from computer_automation_records where sha256 = ? and kind = 'capture' and phase in ('staged', 'stored', 'ready')",
+      "union all select (tenant || '~' || plugin || '~' || collection) as blob_tenant from plugin_files where sha256 = ?",
+      ") blob_refs where lower(rtrim(blob_tenant, '. ')) = lower(rtrim(?, '. ')) or " + nonAscii,
+    ].join(" ");
+    const found = await select<{ n: number | string }>(this.unit, statement, [...Array.from({ length: 6 }, () => sha256), tenant]);
+    return Number(found[0]?.n ?? 0);
   }
 
   async deleteForSession(sessionId: string): Promise<SessionFileBlob[]> {
@@ -71,13 +79,15 @@ export class MikroSessionFiles implements ISessionFiles {
     return unreferenced;
   }
 
-  async unreferenced(limit: number): Promise<SessionFileBlob[]> {
+  async unreferenced(limit: number, after?: SessionFileBlob): Promise<SessionFileBlob[]> {
+    const cursor = after === undefined ? "" : " and (f.tenant > ? or (f.tenant = ? and f.sha256 > ?) or (f.tenant = ? and f.sha256 = ? and f.store_key > ?))";
+    const values = after === undefined ? [] : [after.tenant, after.tenant, after.sha256, after.tenant, after.sha256, after.storeKey];
     const rows = await select<{ tenant: string; sha256: string; store_key: string }>(
       this.unit,
       `select distinct f.tenant, f.sha256, f.store_key from session_files f
        where not exists (select 1 from session_files l where l.tenant = f.tenant and l.sha256 = f.sha256 and l.deleted_at is null)
-       order by f.tenant, f.sha256, f.store_key limit ?`,
-      [limit],
+       ${cursor} order by f.tenant, f.sha256, f.store_key limit ?`,
+      [...values, limit],
     );
     return rows.map((row) => ({ tenant: row.tenant, sha256: row.sha256, storeKey: row.store_key }));
   }

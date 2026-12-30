@@ -22,6 +22,7 @@ export function createQueryClient(): QueryClient {
 }
 
 export const keys = {
+  storage: { all: ["storage"] as const, inventory: ["storage", "inventory"] as const },
   browser: {
     all: ["browser"] as const,
     grants: (sessionId: string) => ["browser", "grants", sessionId] as const,

@@ -139,12 +139,15 @@ export class SharedAiBinding implements IAiBinding {
   async generate(request: ChatRequest, route: ChatRoute, signal?: AbortSignal): Promise<ChatBindingResult | AiCallError> {
     const assembler = new ChunkAssembler();
     let usageSnapshot: TokenUsage | undefined;
+    let providerStopReason: string | undefined;
     for await (const item of this.stream(request, route, signal)) {
       if (!("chunk" in item)) return item;
       if (item.usageSnapshot !== undefined) usageSnapshot = mergeUsage(usageSnapshot, item.usageSnapshot);
+      providerStopReason = item.providerStop ?? providerStopReason;
       assembler.push(item.chunk);
     }
-    return { ...assembler.end(), ...(usageSnapshot === undefined ? {} : { usageSnapshot }) };
+    return { ...assembler.end(), ...(usageSnapshot === undefined ? {} : { usageSnapshot }),
+      ...(providerStopReason === undefined ? {} : { providerStopReason }) };
   }
 }
 

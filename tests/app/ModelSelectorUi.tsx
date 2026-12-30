@@ -108,6 +108,27 @@ export function modelSelectorTests(): void {
       expect((trigger.textContent ?? "").trim().length).toBeGreaterThan(0);
     });
 
+    test("identical display names expose distinct addresses and retain selected Low on reopen", async () => {
+      const direct = "deepseek:deepseek-flash";
+      const routed = "openrouter:deepseek/deepseek-v4.1-flash";
+      const offerings = [direct, routed].map(address => ({
+        ...WIRE_SONNET, address, providerId: address.split(":")[0], name: "Shared model name",
+      }));
+      const { trigger, body, labelsNow } = await openSelector({ model: direct, reasoning: "high" }, withOfferings(offerings));
+      for (const address of [direct, routed]) {
+        expect(body.getByRole("button", { name: /^Shared model name/, description: address })).toBeTruthy();
+      }
+      fireEvent.click(body.getByRole("button", { name: /^Shared model name/, description: routed }));
+      fireEvent.keyDown(slider(body), { key: "Home" });
+      await waitFor(async () => expect(await labelsNow()).toEqual({ model: routed, reasoning: "low" }));
+      fireEvent.keyDown(body.getByLabelText("Search models"), { key: "Escape" });
+      await waitUntilGone(() => body.queryByLabelText("Search models"));
+      expect(body.getByRole("button", { name: "Choose model", description: routed + " Low" })).toBe(trigger);
+      fireEvent.click(trigger);
+      await waitFor(() => expect(level(body)).toBe("Low"));
+      expect(body.getByRole("button", { name: /^Shared model name/, description: routed }).getAttribute("aria-current")).toBe("true");
+    });
+
     test("it opens on All with the search focused and the first four rows numbered", async () => {
       const { body } = await openSelector();
       await waitFor(() => expect(document.activeElement).toBe(body.getByLabelText("Search models")));
@@ -455,7 +476,9 @@ export function modelSelectorTests(): void {
     ])("%s", async (_label, variant, withAddress) => {
       const { body } = await open({ initial: "", variant });
       await waitFor(() => body.getAllByRole("button", { name: /Claude Haiku 5\.5/ }));
-      expect(document.body.textContent?.includes(HAIKU) ?? false).toBe(withAddress);
+      const address = body.getByText(HAIKU);
+      expect(address.hidden).toBe(!withAddress);
+      expect(body.getByRole("button", { name: /^Claude Haiku 5\.5/, description: HAIKU })).toBeTruthy();
     });
 
     test.each([

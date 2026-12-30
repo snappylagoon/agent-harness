@@ -9,5 +9,6 @@ export * from "./Ui";
 export * from "./UiPlugin";
 export * from "./Verbatim";
 export * from "./Version";
+export * from "./StorageInventory";
 export * from "./Views";
 export * from "./Projects";

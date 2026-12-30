@@ -5,6 +5,8 @@ import { AiErrorCode } from "@agent-harness/core/ErrorCodes";
 import { ChatErrorType, chatError } from "@agent-harness/core/converters/Converter";
 import type { ChatStreamChunk } from "@agent-harness/core/converters/Converter";
 import { AiCallErrorKind } from "@agent-harness/core/Errors";
+import { AiStopReason } from "@agent-harness/core/generation/Result";
+import { assemble } from "@agent-harness/core/generation/Streaming";
 
 const chunkOf = (delta: Record<string, unknown>, extra: Record<string, unknown> = {}): ChatStreamChunk =>
   ({ id: "c", object: "chat.completion.chunk", created: 0, model: "m", choices: [{ index: 0, delta, finish_reason: null }], ...extra }) as ChatStreamChunk;
@@ -84,5 +86,36 @@ describe("streamed tool-call metadata", () => {
       code: AiErrorCode.StreamError,
       retryable: false,
     });
+  });
+});
+
+describe("native stop metadata through normalization", () => {
+  test.each([
+    { finish: "stop", raw: "eos", normalized: AiStopReason.EndTurn },
+    { finish: "stop", raw: undefined, normalized: AiStopReason.EndTurn },
+    { finish: "length", raw: "max_tokens", normalized: AiStopReason.MaxTokens },
+    { finish: "length", raw: "model_context_window_exceeded", normalized: AiStopReason.ContextWindow },
+  ])("retains $raw with normalized $normalized", ({ finish, raw, normalized }) => {
+    const deltas = new ChunkDeltas().chunk(chunkOf({}, {
+      choices: [{ index: 0, delta: { content: "answer" }, finish_reason: finish }],
+      usage: { prompt_tokens: 3, completion_tokens: 2, total_tokens: 5 },
+    }), raw);
+    if (!Array.isArray(deltas)) throw new Error(deltas.message);
+    const stop = deltas.filter(delta => delta.kind === "message_stop");
+    expect(stop).toHaveLength(1);
+    expect(stop[0]).toMatchObject({ stopReason: normalized });
+    const result = assemble(deltas);
+    if (raw === undefined) {
+      expect(stop[0]).not.toHaveProperty("providerStopReason");
+      expect(result).not.toHaveProperty("providerStopReason");
+    } else {
+      expect(stop[0]).toHaveProperty("providerStopReason", raw);
+      expect(result).toHaveProperty("providerStopReason", raw);
+    }
+    if (normalized === AiStopReason.ContextWindow) {
+      expect(result).toMatchObject({ code: AiErrorCode.ContextWindowExceeded, retryable: false });
+    } else {
+      expect(result).toMatchObject({ stopReason: normalized, usage: { inputTokens: 3, outputTokens: 2 } });
+    }
   });
 });

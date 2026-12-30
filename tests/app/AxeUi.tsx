@@ -58,6 +58,7 @@ export function axeTests(): void {
       ["models", () => "#/models", "Models and prices"],
       ["settings", () => "#/settings", "Storage"],
       ["settings sessions", () => "#/settings", "Storage"],
+      ["settings storage", () => "#/settings?tab=storage", "Inventory preview"],
       ["settings models", () => "#/settings?tab=models", "Add model"],
       ["settings providers", () => "#/settings?tab=models&view=providers", "Add provider"],
       ["settings provider models", () => "#/settings?tab=models&view=provider_models", "Add provider model"],

@@ -1,14 +1,14 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { QueryClient, QueryObserver } from "@tanstack/react-query";
-import type { QueryKey } from "@tanstack/react-query";
 import type { AgentClient } from "@agent-harness/client-sdk";
 import { EventType } from "@agent-harness/event-bus";
 import { createDemoBackend } from "@agent-harness/app/demo/Backend";
-import { keys } from "@agent-harness/app/client/Query";
+import { createQueryClient, keys, QueryObserver } from "@agent-harness/app/client/Query";
 import { busTiming, startBusInvalidation } from "@agent-harness/app/features/events/useBusInvalidation";
 import { createVisibleInvalidator } from "@agent-harness/app/features/events/VisibleInvalidate";
 import type { VisibilityDoc } from "@agent-harness/app/features/events/VisibleInvalidate";
 import { sleep, until } from "./CountingClient";
+
+type QueryKey = readonly unknown[];
 
 const saved = { ...busTiming };
 const stops: (() => void)[] = [];
@@ -20,7 +20,8 @@ afterEach(() => {
 
 function world(doc?: VisibilityDoc) {
   const demo = createDemoBackend({ validate: true, retention: { maxEvents: 2 } });
-  const queries = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity, gcTime: Infinity } } });
+  const queries = createQueryClient();
+  queries.setDefaultOptions({ queries: { retry: false, staleTime: Infinity, gcTime: Infinity } });
   const visible = createVisibleInvalidator(queries, doc);
   stops.push(() => { visible.stop(); queries.clear(); });
   let subscribed = false;

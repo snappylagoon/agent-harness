@@ -55,6 +55,9 @@ type ParamsOf<M extends MethodName> = Camelize<z.input<MethodOf<M>["params"]>>;
 
 export type MethodParams<M extends MethodName> = ParamsOf<M>;
 export type MethodResult<M extends MethodName> = Camelize<z.output<MethodOf<M>["result"]>>;
+export type StorageInventorySummary = MethodResult<"config.storage_inventory">;
+export type StorageInventorySource = NonNullable<StorageInventorySummary["sources"]>[number];
+export type StorageInventoryCategory = StorageInventorySummary["categories"][number];
 export type VersionSummary = MethodResult<"versions.list">["items"][number];
 export type VersionKey = MethodResult<"versions.keys">["items"][number];
 export type VersionDocument = MethodResult<"versions.get">;
@@ -90,6 +93,7 @@ export type Operations = UnionToIntersection<{ [M in MethodName]: Nest<Segments<
 export type AgentClient = Operations & {
   readonly pluginData: { collection<T = Record<string, unknown>>(plugin: string, name: string): PluginCollection<T> };
   readonly kind: "rest" | "local";
+  getStorageInventory(options?: CallOptions): Promise<StorageInventorySummary>;
   call<M extends MethodName>(method: M, ...args: Parameters<ClientFn<M>>): ReturnType<ClientFn<M>>;
   close(): Promise<void>;
 };

@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { useLocalization } from "@agent-harness/i18n/react";
 
 import type { MethodResult } from "@agent-harness/client-sdk";
 
@@ -22,6 +23,7 @@ import { PromptLibraryTab } from "./PromptLibraryTab";
 import { SETTINGS_TABS, builtinTabId } from "./SettingsNav";
 import type { SettingsOption } from "./SettingsNav";
 import { splitWarnings } from "./Settings";
+import { StorageInventoryTab } from "./StorageInventoryTab";
 import { VoiceTab } from "./VoiceTab";
 import { ComputerTab } from "./ComputerTab";
 import { WebhooksTab } from "./WebhooksTab";
@@ -50,6 +52,7 @@ const RENDERS: Readonly<Record<string, (ctx: SettingsTabContext) => ReactNode>> 
   "core-plugins": () => <ExtensionsTab key="core" kind={PluginPageKind.Core} />,
   "community-plugins": () => <ExtensionsTab key="community" kind={PluginPageKind.Community} />,
   folders: () => <FoldersSections />,
+  storage: () => <StorageInventoryTab />,
   labels: () => <LabelsTab />,
   projects: () => <ProjectsTab />,
   hooks: (ctx) => <SessionHooksTab operator={ctx.operator} />,
@@ -78,12 +81,16 @@ export function registerSettingsTabs(registry: SlotRegistry): () => void {
 }
 
 export function useSettingsTabs(): { readonly entries: readonly Contribution<typeof UiSlot.SettingsTab>[]; readonly builtins: readonly SettingsOption[]; readonly plugged: readonly Contribution<typeof UiSlot.SettingsTab>[] } {
+  const { engine } = useLocalization();
   const councilAvailable = useCouncilSettingsAvailable();
   const entries = useSlot(UiSlot.SettingsTab, { route: "settings" }).filter((entry) => entry.id !== builtinTabId("council") || councilAvailable);
   const plugged = entries.filter((entry) => entry.source === "plugin");
   const builtins = entries
     .filter((entry) => entry.source !== "plugin")
     .flatMap((entry) => SETTINGS_TABS.filter((tab) => builtinTabId(tab.id) === entry.id));
-  return { entries, builtins, plugged };
+  const localized = builtins.map(tab => tab.id === "storage"
+    ? { ...tab, label: engine.t("app.settings.storage.title"), about: engine.t("app.settings.storage.help") }
+    : tab);
+  return { entries, builtins: localized, plugged };
 }
 

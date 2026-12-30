@@ -70,7 +70,7 @@ import {
   worktreeTools,
 } from "@agent-harness/sessions";
 import { MemoryAccessSpecSchema, MemoryScopeSchema } from "@agent-harness/sessions/MemoryQuery";
-import { SessionConflict } from "@agent-harness/sessions/services";
+import { SessionConflict, stageBlobBytes, registerBlobWriter, publishBlobWriter, settleBlobWriterFailure, collectOwnedFileBlobs } from "@agent-harness/sessions/services";
 import { searchTools } from "@agent-harness/sessions/SearchTools";
 
 type DataServices = Pick<PluginServiceBindings, "storageOf" | "registryClient">;
@@ -118,6 +118,7 @@ export const dataBindings = {
   profileOf,
   vectorsOf,
   blobKey,
+  stageBlobBytes, registerBlobWriter, publishBlobWriter, settleBlobWriterFailure, collectOwnedFileBlobs,
   storageOf,
   registryClient,
 } satisfies DataHostBindings & DataServices;

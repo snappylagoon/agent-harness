@@ -72,11 +72,11 @@ export class MikroPluginDataRepository implements IPluginDataRepository {
     const stored = await this.unit.one<PluginRecord>(PluginRecordEntity, { ...key, id });
     if (stored === null) {
       const row: PluginRecord = { ...key, id, version: 1, data, createdAt: now, updatedAt: now, deletedAt: null, embeddedAt: null, embeddedModel: null, embeddedHash: null };
-      await this.writeRecord(PluginChangeOp.Create, null, row, meta, async () => {
-        await this.unit.insert(PluginRecordEntity, row);
-        return true;
+      const won = await this.writeRecord(PluginChangeOp.Create, null, row, meta, async () => {
+        const result = await this.unit.use(em => em.createQueryBuilder(PluginRecordEntity).insert(row as never).onConflict().ignore().execute("run"));
+        return result.affectedRows === 1;
       });
-      return row;
+      return won ? row : null;
     }
     if (stored.deletedAt === null) {
       return null;
@@ -272,6 +272,10 @@ export class MikroPluginDataRepository implements IPluginDataRepository {
   }
 
   async writeRecord(op: PluginChangeOp, before: PluginRecord | null, after: PluginRecord, meta: PluginWriteMeta, write: () => Promise<boolean>): Promise<boolean> {
+    // Take the event lane before record locks, including multi-blob claim units.
+    if (this.unit.dialect === "postgres") {
+      await select(this.unit, `select pg_advisory_xact_lock(${PLUGIN_EVENTS_LOCK})`);
+    }
     if (!(await write())) {
       return false;
     }
@@ -279,9 +283,6 @@ export class MikroPluginDataRepository implements IPluginDataRepository {
     const was = op === PluginChangeOp.Create ? null : before === null ? null : redact(before.data, secrets);
     const now = op === PluginChangeOp.Delete ? null : redact(after.data, secrets);
     const tooBig = byteSize([was, now]) > (meta.maxPayloadBytes ?? PAYLOAD_CAP_BYTES);
-    if (this.unit.dialect === "postgres") {
-      await select(this.unit, `select pg_advisory_xact_lock(${PLUGIN_EVENTS_LOCK})`);
-    }
     const row: Omit<PluginEventRecord, "seq"> = {
       id: newId(),
       tenant: after.tenant,

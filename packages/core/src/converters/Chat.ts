@@ -329,12 +329,13 @@ function parseArguments(text: string): Record<string, unknown> | null {
 }
 
 export function fromChatResult(result: ChatResult, options: FromChatOptions = {}): AiTurn | AiCallError {
+  const stopMetadata = options.providerStopReason === undefined ? {} : { providerStopReason: options.providerStopReason };
   const choice = result.choices[0];
   if (choice === undefined) {
-    return aiCallError({ kind: AiCallErrorKind.Transport, code: AiErrorCode.InvalidOutput, message: "the result has no choice", retryable: true });
+    return aiCallError({ kind: AiCallErrorKind.Transport, code: AiErrorCode.InvalidOutput, message: "the result has no choice", retryable: true, ...stopMetadata });
   }
   if (choice.finish_reason === ChatFinishReason.Error) {
-    return aiCallError({ kind: AiCallErrorKind.Transport, code: AiErrorCode.InvalidOutput, message: "the provider ended the answer with an error", retryable: true });
+    return aiCallError({ kind: AiCallErrorKind.Transport, code: AiErrorCode.InvalidOutput, message: "the provider ended the answer with an error", retryable: true, ...stopMetadata });
   }
   const message = choice.message;
   const content: Record<string, unknown>[] = [];
@@ -373,6 +374,7 @@ export function fromChatResult(result: ChatResult, options: FromChatOptions = {}
         code: AiErrorCode.MalformedToolInput,
         message: `${call.function.name}: ${JSON_OBJECT_ERROR}`,
         retryable: false,
+        ...stopMetadata,
       });
     }
     content.push({ kind: AiContentKind.ToolUse, toolUseId: call.id, name: call.function.name, input });
@@ -387,7 +389,7 @@ export function fromChatResult(result: ChatResult, options: FromChatOptions = {}
     message: AiMessageSchema.parse({ role: AiRole.ASSISTANT, content }),
     stopReason,
     usage: result.usage === undefined ? { inputTokens: 0, outputTokens: 0 } : usageFromChat(result.usage),
-    ...(options.providerStopReason === undefined ? {} : { providerStopReason: options.providerStopReason }),
+    ...stopMetadata,
     ...(choice.logprobs === undefined ? {} : { logprobs: choice.logprobs }),
   });
 }

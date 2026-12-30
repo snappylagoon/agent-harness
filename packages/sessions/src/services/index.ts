@@ -105,3 +105,7 @@ export { RESERVED_CLIENT_METADATA, TRUSTED_ORIGIN } from "../records";
 
 export * from "./Labels";
 export * from "./SessionActivity";
+
+export { stageBlobBytes, registerBlobWriter, publishBlobWriter, settleBlobWriterFailure, type RegisteredBlobWrite, type BlobWriterFailure } from "./BlobOwnership";
+export { pendingSessionTraceCleanup, recordSessionTraceCleanup, SessionTraceCleanupPhase, type TraceCleanupOutcome } from "./SessionTraceCleanup";
+export { purgeTrace, sessionPrefix } from "../Trace";

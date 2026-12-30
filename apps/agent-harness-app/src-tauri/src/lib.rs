@@ -19,6 +19,9 @@ pub(crate) use supervisor::reviewed_artifact;
 mod desktop_bootstrap;
 #[cfg(windows)]
 mod desktop_installation;
+#[cfg(windows)]
+#[allow(dead_code)]
+mod desktop_startup_diagnostics;
 
 use std::{
     borrow::Cow,
@@ -315,11 +318,11 @@ pub fn run() {
     builder.invoke_handler(tauri::generate_handler![browser::browser_connect, browser::browser_command, browser::browser_control, computer::computer_connect, computer::computer_command, computer::computer_control, managed_desktop::managed_desktop_bootstrap, managed_desktop::managed_desktop_resolve, managed_desktop::managed_desktop_observe, managed_desktop::managed_desktop_ack, managed_desktop::managed_desktop_connect, managed_desktop::managed_desktop_disconnect, managed_desktop::managed_desktop_shutdown, quit, launch_overrides, active_sidecar, shell_update_check, shell_update_install, frame_headers, audio_capture::dictation_native_available, audio_capture::dictation_capture_start, audio_capture::dictation_capture_stop, hook_audio::hook_sound_file, hook_audio::import_hook_sound, hook_audio::play_hook_sound,rebuild::app_rebuild_info,rebuild::app_rebuild_status,rebuild::app_rebuild_start,rebuild::app_rebuild_swap,rebuild::app_rebuild_cancel,rebuild::app_rebuild_ack])
         .on_page_load(move |view,payload|{
             #[cfg(windows)]
-            if view.label()=="main"&&payload.event()==tauri::webview::PageLoadEvent::Started{browser::windows::reset_renderer();audio_capture::install_main_webview_permissions(view);}
+            if view.label()=="main"&&payload.event()==tauri::webview::PageLoadEvent::Started{desktop_startup_diagnostics::record(desktop_startup_diagnostics::Stage::PageStarted);browser::windows::reset_renderer();audio_capture::install_main_webview_permissions(view);}
             #[cfg(target_os = "linux")]
             if view.label()=="main"&&payload.event()==tauri::webview::PageLoadEvent::Started{audio_capture::enable_media_stream(view);}
             #[cfg(windows)]
-            if view.label()=="main"&&payload.event()==tauri::webview::PageLoadEvent::Finished{if let Some(window)=&fixture_window{window.attest(view,payload.url().origin().ascii_serialization());}else{desktop_installation::attest_main(view,payload.url().origin().ascii_serialization());}}
+            if view.label()=="main"&&payload.event()==tauri::webview::PageLoadEvent::Finished{if let Some(window)=&fixture_window{window.attest(view,payload.url().origin().ascii_serialization());}else{desktop_startup_diagnostics::record(desktop_startup_diagnostics::Stage::PageFinished);desktop_installation::attest_main(view,payload.url().origin().ascii_serialization());}}
         })
         .setup(move |app| {
             #[cfg(windows)]

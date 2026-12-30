@@ -1366,6 +1366,17 @@ The workspace runner can set `AGENT_HARNESS_ISOLATED_BUILD_DIR` to a fresh absol
 
 An isolated launch sets `AGENT_HARNESS_ISOLATED_DESKTOP=1`. The managed outer launcher then uses only explicit process provider variables and skips the Windows user-environment registry fallback. Ordinary launches keep the fallback. The workspace launcher supplies fresh app-data, webview and temporary folders and excludes inherited provider variables. These paths bypass stale-process cleanup, registration repair, pruning and shortcut refresh. Verification remains with the independent verifier.
 
+Startup tracing is opt-in through `AGENT_HARNESS_STARTUP_DIAGNOSTICS=1`; the isolated workspace launcher enables it and the outer forwards that switch into the scrubbed desktop process. `desktop_startup_diagnostics.rs` emits static `NATIVE_DESKTOP_STARTUP` labels and elapsed milliseconds to stderr, at most once per stage per process, so retries cannot flood logs. It traces page load, main-profile attestation, bootstrap requests, owner/controller readiness and the outer ARM-frame wait. Stream EOF/IO/bounds/UTF-8 failures and the ARM timeout have distinct labels. No frame, nonce, identity, path or credential is logged by these markers. Handshake frames, identity/digest/profile checks, timeout durations and failure behavior remain unchanged.
+
+A pre-ARM desktop timeout still needs investigation: absence of `bootstrap_requested` points to the frontend/native invocation boundary; `profile_wait_timeout` or `profile_refused` points to attestation; a missing owner/controller-ready marker narrows bootstrap startup. These are diagnostic boundaries, not proof of the root cause. Rebuild both the shell and outer to collect the new markers. The independent verifier can compile and run the bounded/concurrent emission regression without starting any app:
+
+```bash
+rustc --edition 2021 --test apps/agent-harness-app/src-tauri/src/desktop_startup_diagnostics.rs -o ../.cache/harness-desktop/astra-checks/startup-diagnostics-tests.exe
+../.cache/harness-desktop/astra-checks/startup-diagnostics-tests.exe
+```
+
+Use the existing x64 MSVC developer environment and create the disposable output folder first. Implementation has not run these checks or launched a desktop.
+
 ## Setting up Rust on Windows
 
 `winget install Rustlang.Rustup`, then `rustup default stable-x86_64-pc-windows-msvc`, and the C++ tools: `winget install Microsoft.VisualStudio.2022.BuildTools --override "--quiet --wait --norestart --add Microsoft.VisualStudio.Workload.VCTools --includeRecommended"` (a few GB; asks for administrator approval). WebView2 ships with Windows 11. Open a new terminal (or add `%USERPROFILE%\.cargo\bin` to `PATH`) so `cargo` is found, then `bun run app:sidecar` and `bun run app:desktop`.

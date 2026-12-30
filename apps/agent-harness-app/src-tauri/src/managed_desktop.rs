@@ -1,5 +1,7 @@
 
 use serde::{Deserialize, Serialize};
+#[cfg(windows)]
+use crate::desktop_startup_diagnostics::{record as startup_diagnostic, Stage as StartupDiagnostic};
 use std::sync::{
     atomic::{AtomicU64, Ordering},
     Arc, Mutex,
@@ -122,21 +124,22 @@ impl NativeDesktopState {
     #[cfg(windows)]
     pub(crate) fn expect_main_profile(&self,expected:std::path::PathBuf)->std::io::Result<()>{
         let mut main=self.main_profile.0.lock().map_err(|_|std::io::Error::other("managed_desktop_main_unavailable"))?;
-        if !matches!(*main,MainProfile::Unbound){return Err(std::io::Error::other("managed_desktop_main_unavailable"))}*main=MainProfile::Pending(expected);Ok(())
+        if !matches!(*main,MainProfile::Unbound){return Err(std::io::Error::other("managed_desktop_main_unavailable"))}*main=MainProfile::Pending(expected);startup_diagnostic(StartupDiagnostic::ProfilePending);Ok(())
     }
     #[cfg(windows)]
     pub(crate) fn expected_main_profile(&self)->Option<std::path::PathBuf>{match &*self.main_profile.0.lock().ok()?{MainProfile::Pending(path)=>Some(path.clone()),MainProfile::Verified(proof)=>Some(proof.user_data_folder.clone()),_=>None}}
     #[cfg(windows)]
     pub(crate) fn main_profile_result(&self,result:Result<crate::browser::BrowserViewAttestation,String>)->bool{
         if let Ok(mut main)=self.main_profile.0.lock(){
-            *main=match (&*main,result){(MainProfile::Pending(expected),Ok(proof))if *expected==proof.user_data_folder=>MainProfile::Verified(proof),(MainProfile::Verified(prior),Ok(proof))if prior.process==proof.process&&prior.user_data_folder==proof.user_data_folder=>MainProfile::Verified(proof),_=>MainProfile::Refused};self.main_profile.1.notify_all();return matches!(*main,MainProfile::Verified(_));
+            *main=match (&*main,result){(MainProfile::Pending(expected),Ok(proof))if *expected==proof.user_data_folder=>MainProfile::Verified(proof),(MainProfile::Verified(prior),Ok(proof))if prior.process==proof.process&&prior.user_data_folder==proof.user_data_folder=>MainProfile::Verified(proof),_=>MainProfile::Refused};self.main_profile.1.notify_all();startup_diagnostic(if matches!(*main,MainProfile::Verified(_)){StartupDiagnostic::ProfileVerified}else{StartupDiagnostic::ProfileRefused});return matches!(*main,MainProfile::Verified(_));
         }false
     }
     #[cfg(windows)]
     fn wait_main_profile(&self)->Result<(),String>{
         let main=self.main_profile.0.lock().map_err(|_|"managed_desktop_main_unavailable")?;
+        if matches!(*main,MainProfile::Pending(_)){startup_diagnostic(StartupDiagnostic::ProfileWait);}
         let (main,_)=self.main_profile.1.wait_timeout_while(main,std::time::Duration::from_secs(10),|phase|matches!(phase,MainProfile::Pending(_))).map_err(|_|"managed_desktop_main_unavailable")?;
-        match *main{MainProfile::Unbound|MainProfile::Verified(_)=>Ok(()),_=>Err("managed_desktop_main_unconfirmed".into())}
+        match *main{MainProfile::Unbound|MainProfile::Verified(_)=>Ok(()),_=>{startup_diagnostic(if matches!(*main,MainProfile::Pending(_)){StartupDiagnostic::ProfileWaitTimeout}else{StartupDiagnostic::ProfileRefused});Err("managed_desktop_main_unconfirmed".into())}}
     }
     #[cfg(windows)]
     pub(crate) fn retain_local_directories(&self,deployment_root:std::path::PathBuf,directories:Vec<std::fs::File>)->std::io::Result<()>{
@@ -202,7 +205,7 @@ impl NativeDesktopState {
                     &installation,
                     std::time::Instant::now() + std::time::Duration::from_secs(30),
                 )
-                .map_err(|_| "managed_desktop_reviewed_bootstrap_unconfirmed")?;
+                .map_err(|_| {startup_diagnostic(StartupDiagnostic::BootstrapRefused);"managed_desktop_reviewed_bootstrap_unconfirmed"})?;
                 *state = DesktopState::Registered {
                     registration: registration.clone(),
                     installation,
@@ -704,6 +707,7 @@ pub async fn managed_desktop_bootstrap(
     window: WebviewWindow,
     state: State<'_, NativeDesktopState>,
 ) -> Result<Offer, String> {
+    #[cfg(windows)]startup_diagnostic(StartupDiagnostic::BootstrapRequested);
     blocking(window, state, |registration| {
         #[cfg(windows)]
         {

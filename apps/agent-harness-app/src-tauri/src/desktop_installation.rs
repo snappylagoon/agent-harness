@@ -66,6 +66,7 @@ fn load_manifest(resources:&Path,data:&Path,profile:&Path,bytes:&[u8])->io::Resu
 pub(crate) fn attest_main(view:&tauri::Webview,origin:String){
     use tauri::Manager;
     let app=view.app_handle().clone();let Some(expected)=app.state::<NativeDesktopState>().expected_main_profile()else{return};
+    crate::desktop_startup_diagnostics::record(crate::desktop_startup_diagnostics::Stage::AttestationRequested);
     let window=match view.window().hwnd(){Ok(value)=>value.0 as usize,Err(_)=>return};
     let failure_app=app.clone();
     if view.with_webview(move|platform|{

@@ -7,6 +7,9 @@ mod isolated_launch;
 #[cfg(windows)]
 #[path = "DesktopDataDirectory.rs"]
 mod desktop_data_directory;
+#[allow(dead_code)]
+#[path = "../../apps/agent-harness-app/src-tauri/src/desktop_startup_diagnostics.rs"]
+mod startup_diagnostics;
 mod installation { include!(env!("NORMAL_PROVIDER_BUILD_SOURCE")); }
 #[repr(u8)]enum StartupStage{Installation,Data,Publisher,Desktop,Arm,Consume,ConsumeFrame,ConsumeImage,ConsumeObserve,Observed}
 static STAGE:std::sync::atomic::AtomicU8=std::sync::atomic::AtomicU8::new(0);
@@ -67,6 +70,7 @@ fn run()->std::io::Result<()> {
     fn fixed_file(value:(&str,&str,u64))->NormalFile{NormalFile{path:value.0.into(),digest:value.1.into(),bytes:value.2}}
     fn app_command(path:&Path,data:&Path,system:&std::ffi::OsStr)->Command{
         let mut command=Command::new(path);command.env_clear().env("SystemRoot",system).env("AGENT_HARNESS_DATA_DIR",data).creation_flags(0x08000000).current_dir(path.parent().unwrap());
+        if std::env::var_os(startup_diagnostics::ENABLE_ENV).as_deref()==Some(std::ffi::OsStr::new("1")){command.env(startup_diagnostics::ENABLE_ENV,"1");}
         for name in ["APPDATA","LOCALAPPDATA","TEMP","TMP"]{if let Some(value)=std::env::var_os(name){command.env(name,value);}}command
     }
     if std::env::args_os().count()!=1{return Err(refused())}
@@ -119,12 +123,20 @@ fn run()->std::io::Result<()> {
     let (read,mut parent_input)=input_pair()?;
     stage(StartupStage::Desktop);
     let mut desktop=PendingApp(Some(app_command(&app_path,&data,&system).stdin(Stdio::from(read)).stdout(Stdio::piped()).stderr(Stdio::inherit()).spawn()?));
+    startup_diagnostics::record(startup_diagnostics::Stage::OuterDesktopSpawned);
     let desktop_identity=process_identity(desktop.0.as_ref().unwrap().id(),desktop.0.as_ref().unwrap().as_raw_handle())?;let desktop_client=DesktopClient::open(&desktop_identity)?;
     if !desktop_client.same_image_file(&File::open(&app_path)?)?{return Err(refused())}
     writeln!(parent_input,"NORMAL_PARENT1\t{}\t{}\t{publisher_name}\t{}\t{}\t{nonce}\t{}",own.pid,own.created_at,publisher_identity.pid,publisher_identity.created_at,closure.manifest.digest)?;drop(parent_input);
+    startup_diagnostics::record(startup_diagnostics::Stage::OuterParentSent);
     let output=desktop.0.as_mut().unwrap().stdout.take().ok_or_else(refused)?;let(send,receive)=mpsc::sync_channel(1);
-    std::thread::spawn(move||{let mut input=io::BufReader::new(output);loop{let mut bytes=Vec::new();let result=(&mut input).take(2049).read_until(b'\n',&mut bytes);if !matches!(result,Ok(1..=2048))||bytes.last()!=Some(&b'\n'){let _=send.send(Err(refused()));break}let result=String::from_utf8(bytes).map_err(|_|refused());if send.send(result).is_err(){break}}});
-    let frame=receive.recv_timeout(deadline.saturating_duration_since(Instant::now())).map_err(|_|refused())??;let p:Vec<_>=frame.trim_end_matches('\n').split(' ').collect();
+    std::thread::spawn(move||{let mut input=io::BufReader::new(output);loop{let mut bytes=Vec::new();let result=(&mut input).take(2049).read_until(b'\n',&mut bytes);if !matches!(&result,Ok(1..=2048))||bytes.last()!=Some(&b'\n'){startup_diagnostics::record(if result.is_err(){startup_diagnostics::Stage::DesktopStreamIo}else if bytes.is_empty(){startup_diagnostics::Stage::DesktopStreamEof}else{startup_diagnostics::Stage::DesktopStreamBounds});let _=send.send(Err(refused()));break}let result=String::from_utf8(bytes).map_err(|_|{startup_diagnostics::record(startup_diagnostics::Stage::DesktopStreamUtf8);refused()});if send.send(result).is_err(){break}}});
+    startup_diagnostics::record(startup_diagnostics::Stage::OuterWaitArm);
+    let frame=match receive.recv_timeout(deadline.saturating_duration_since(Instant::now())){
+        Ok(result)=>result?,
+        Err(mpsc::RecvTimeoutError::Timeout)=>{startup_diagnostics::record(startup_diagnostics::Stage::OuterArmTimeout);return Err(refused())},
+        Err(mpsc::RecvTimeoutError::Disconnected)=>{startup_diagnostics::record(startup_diagnostics::Stage::OuterArmChannelClosed);return Err(refused())},
+    };
+    let p:Vec<_>=frame.trim_end_matches('\n').split(' ').collect();
     stage(StartupStage::Arm);
     if p.len()!=12||p[0]!="NORMAL_ARM1"||p[10]!=nonce||p[11]!=closure.manifest.digest||p[9]!=data_id||!desktop_client.is_running(){return Err(refused())}
     let owner=ProcessIdentity{pid:u32::try_from(positive(p[2])?).map_err(|_|refused())?,created_at:positive(p[3])?};let owner_client=DesktopClient::open(&owner)?;

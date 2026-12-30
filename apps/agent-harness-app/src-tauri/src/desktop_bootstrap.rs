@@ -8,6 +8,7 @@ use super::{
     },
 };
 use serde::{Deserialize, Serialize};
+use crate::desktop_startup_diagnostics::{record as startup_diagnostic, Stage as StartupDiagnostic};
 #[allow(unused_imports)]
 use std::{
     fs::{File, OpenOptions},
@@ -107,6 +108,7 @@ impl NormalProviderInstall{
         for file in [&closure.outer,&closure.runtime,&closure.entry]{fields.extend([hex(&file.path),file.digest.clone(),file.bytes.to_string()]);}fields.push(closure.assets.len().to_string());for file in &closure.assets{fields.extend([hex(&file.path),file.digest.clone(),file.bytes.to_string()]);}
         if command(resource,&fields,deadline)?!="NORMAL_KEY_PENDING"{return Err(failure())}
         println!("NORMAL_ARM1 {} {} {} {} {} {launch_key} {} {} {} {} {}",resource.pipe_name,resource.owner.pid,resource.owner.created_at,resource.source_generation,resource.generation,resource.source_directory_file_id,resource.deployment_directory_file_id,proof.data_directory_file_id,self.parent.nonce,self.resources.manifest.digest);io::stdout().flush()?;
+        startup_diagnostic(StartupDiagnostic::ArmSent);
         let timeout=deadline.saturating_duration_since(Instant::now()).as_millis().min(25000);if timeout==0{return Err(failure())}
         let owner=ProcessIdentity{pid:resource.owner.pid,created_at:resource.owner.created_at.parse().map_err(|_|failure())?};
         let result=private_owner_request(&format!("{}-normal-key",resource.pipe_name),&owner,&format!("NORMAL_KEY_WAIT {} {} {launch_key} {timeout}",resource.source_generation,resource.generation),deadline)?;
@@ -587,6 +589,7 @@ pub(crate) fn bootstrap(
     install: &DesktopInstall,
     deadline: Instant,
 ) -> io::Result<(Registration, Vec<PinnedArtifact>)> {
+    startup_diagnostic(StartupDiagnostic::BootstrapStarted);
     let driver = install.driver.as_ref().ok_or_else(|| {
         io::Error::new(
             io::ErrorKind::Unsupported,
@@ -664,6 +667,7 @@ pub(crate) fn bootstrap(
         .creation_flags(0x00000008 | 0x00000200 | 0x08000000)
         .spawn()?;
     let identity = process_identity(child.id(), child.as_raw_handle())?;
+    startup_diagnostic(StartupDiagnostic::OwnerSpawned);
     let stdout = child.stdout.take().ok_or_else(failure)?;
     let (send, receive) = mpsc::sync_channel(4);
     thread::spawn(move || {
@@ -713,6 +717,7 @@ pub(crate) fn bootstrap(
     if line(deadline)? != "MANAGED" {
         return Err(failure());
     }
+    startup_diagnostic(StartupDiagnostic::OwnerReady);
     let mut resource = ResourceRecord {
         pipe_name,
         owner: Process {
@@ -800,6 +805,7 @@ pub(crate) fn bootstrap(
         },
         generation: controller[1].parse().map_err(|_| failure())?,
     };
+    startup_diagnostic(StartupDiagnostic::ControllerReady);
     let launch_id = format!("bootstrap-{}", random_reference()?);
     let launch_key = key(&launch_id, deadline)?;
     match &install.startup{DesktopStartup::Ordinary|DesktopStartup::KeylessNormal(_)=>{},DesktopStartup::Acceptance(model)=>model.bind(install,&record.resource,&launch_key,deadline)?,DesktopStartup::Normal(normal)=>normal.bind(install,&record.resource,&launch_key,deadline)?}

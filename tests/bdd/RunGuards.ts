@@ -1,7 +1,7 @@
 import { readdirSync } from "node:fs";
 import { join } from "node:path";
 
-const PATTERN = "spelled in one place|imports itself|snake_case|vocabulary|spelled in their home|has one definition|registered once|public entries|shrink|unit-path files|shared UI controls";
+const PATTERN = "spelled in one place|imports itself|snake_case|vocabulary|spelled in their home|has one definition|registered once|public entries|shrink|unit-path files|shared UI controls|every row names an existing report";
 // The first pass runs these files in full, before the filtered guard pass.
 const { scripts } = await Bun.file(join(import.meta.dir, "../../package.json")).json();
 const LINT_TESTS = new Set<string>(scripts["test:plugin-lint"].split(/\s+/));

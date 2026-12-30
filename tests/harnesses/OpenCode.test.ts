@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { AiMessageSchema } from "@agent-harness/core/Messages";
+import { AiErrorCode } from "@agent-harness/core/ErrorCodes";
 import type { AiAgentContext, IAiHarnessServices, AiHarnessSignal } from "@agent-harness/agent/Authoring";
 import { startServing } from "@agent-harness/agent/tools/Serve";
 import { AcpClient, AcpHarness, AcpSessionPhase, OPENCODE_DIALECT } from "@agent-harness/harnesses";
@@ -28,8 +29,8 @@ const chunk = step.notify("session/update", { sessionId: "s", update: { sessionU
 const handlers = { onUpdate: () => undefined, onTurnLost: () => undefined, onPermission: async () => ({ outcome: { outcome: "cancelled" as const } }) };
 const user = AiMessageSchema.parse({ id: "u", role: "user", content: [{ kind: "text", text: "hello" }] });
 const context = { settings: { modelId: MODEL }, system: null, messages: [user], availableSummaries: [], turn: { messages: [user] } } as unknown as AiAgentContext;
-const services = (): IAiHarnessServices => ({
-  toolset: { specs: new Map(), enabled: [] }, approver: null, autoApprove: null, caller: { id: "test" },
+const services = (approver: ((ask: unknown) => Promise<boolean>) | null = async () => false): IAiHarnessServices => ({
+  toolset: { specs: new Map(), enabled: [] }, approver, autoApprove: null, caller: { id: "test" },
   permissions: null, askTimeout: null, approvalTimeout: null, ids: () => "t", clock: { now: () => new Date() },
   cancellation: { requested: null, wait: () => new Promise<string>(() => undefined) }, generator: {},
   serveTools: startServing, tools: null,
@@ -68,6 +69,16 @@ describe("OpenCode ACP contract", () => {
     ["1.19.5", true], ["1.19.6", false], ["1.20.0", false], ["dev", true], [undefined, true],
   ] as const)("version %s refused=%s", (version, refused) => {
     expect(OPENCODE_DIALECT.versionGate({ protocolVersion: 1, agentInfo: version === undefined ? undefined : { name: "opencode", version } }) !== null).toBe(refused);
+  });
+
+  test("missing approver refuses before starting OpenCode", async () => {
+    const harness = new AcpHarness({
+      dialect: OPENCODE_DIALECT, cwd: "/work", nativeModel: true,
+      clientFactory: () => { throw new Error("OpenCode must not start without an approver"); },
+    });
+    const signals: AiHarnessSignal[] = [];
+    for await (const signal of harness.signals(context, services(null))) signals.push(signal);
+    expect(signals).toMatchObject([{ signal: "harness_end", error: { code: AiErrorCode.CliApprovalUnavailable } }]);
   });
 
   test("exact model and default low are confirmed before a streaming prompt", async () => {

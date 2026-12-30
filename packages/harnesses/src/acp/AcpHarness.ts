@@ -162,7 +162,7 @@ export class AcpHarness extends AiSignalHarness {
       if (unsupported.length > 0) {
         return aiCallError({ kind: AiCallErrorKind.Request, code: AiErrorCode.InvalidRequest, message: "OpenCode ACP does not support turn options: " + unsupported.join(", "), retryable: false });
       }
-      const parsed = AiResolvedTextSettingsSchema.safeParse({ maxOutputTokens: 8192, reasoning: "low", ...values, modelId: model });
+      const parsed = AiResolvedTextSettingsSchema.safeParse({ maxOutputTokens: 8192, ...values, reasoning: values.reasoning === undefined ? "low" : values.reasoning, modelId: model });
       if (!parsed.success) return aiCallError({ kind: AiCallErrorKind.Request, code: AiErrorCode.InvalidRequest, message: "Invalid OpenCode turn settings", retryable: false });
       this.selectedModel = model;
       // ACP validates this exact native variant after selecting the model; no effort rounding.

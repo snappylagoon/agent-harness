@@ -109,6 +109,11 @@ describe("OpenCode ACP contract", () => {
     expect(await harness.textSettings(MODEL, values)).toMatchObject({ kind: "request", code: "invalid_request" });
   });
 
+  test.each([{}, { reasoning: undefined }])("omitted reasoning is recorded as low: %j", async values => {
+    const harness = new AcpHarness({ dialect: OPENCODE_DIALECT, cwd: "/work", nativeModel: true });
+    expect(await harness.textSettings(MODEL, values)).toMatchObject({ modelId: MODEL, reasoning: "low" });
+  });
+
   test("a changed selection between preparation and dispatch is refused", () => {
     const client = { configOptions: options("other/model", "low") } as AcpClient;
     expect(() => assertOpenCodeOptions(client, MODEL, "low")).toThrow(/changed/);

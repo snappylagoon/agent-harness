@@ -2,7 +2,82 @@
 
 > **Experimental** ([EXPERIMENTAL.md](EXPERIMENTAL.md)): the `pi`, `codex`, `grok` and `antigravity` harnesses and the model gateway. `agent-harness` and `claude_code` are the supported ones. `config/plugins.yaml` mounts only those two; `pi`, `codex`, `grok` and `antigravity` are opt in (`config/plugins.experimental.yaml`; the desktop file has `grok` and `antigravity` rows that are off). Availability probing, the Sign in button and the harness choice in the app are not experimental: they are part of the stable Settings page.
 
-A harness is whatever runs the loop of one turn. This page covers the six we have (`agent-harness`, our own loop, then `claude_code`, `pi`, `codex`, `grok` and `antigravity`), the port they sit behind, how a request reaches one, and how to add another. The four **subscription harnesses** (`claude_code`, `codex`, `grok`, `antigravity`) run on the person's own vendor login: [SUBSCRIPTION_HARNESSES.md](SUBSCRIPTION_HARNESSES.md) has sign in, the policy rules and troubleshooting. `grok` and `antigravity` run over ACP ([ACP.md](ACP.md), which also covers `agha acp`, agha as an ACP agent for an editor); `codex` runs over `codex app-server`. See also the [plan](specs/2026-12-17-subscription-harnesses-plan.md). Everything here was read in the code named; where it comes from a doc (`docs/MODEL_GATEWAY.md`) or a test, it says so.
+A harness is whatever runs the loop of one turn. This page covers the seven we have (`agent-harness`, our own loop, then `claude_code`, `pi`, `codex`, `grok`, `antigravity` and `opencode`), the port they sit behind, how a request reaches one, and how to add another. The four **subscription harnesses** (`claude_code`, `codex`, `grok`, `antigravity`) run on the person's own vendor login: [SUBSCRIPTION_HARNESSES.md](SUBSCRIPTION_HARNESSES.md) has sign in, the policy rules and troubleshooting. `grok` and `antigravity` run over ACP ([ACP.md](ACP.md), which also covers `agha acp`, agha as an ACP agent for an editor); `codex` runs over `codex app-server`. See also the [plan](specs/2026-12-17-subscription-harnesses-plan.md). Everything here was read in the code named; where it comes from a doc (`docs/MODEL_GATEWAY.md`) or a test, it says so.
+
+## OpenCode desktop binding
+
+The desktop registers `@agent-harness/plugin-harnesses/OpenCode` as `opencode`, running
+`opencode acp`. It reuses `AcpHarness`, its streaming mapper, permission forwarding,
+cancel/stop handshake, resume/replay and plugin leases. The minimum and user-supplied
+baseline version are 1.19.6. This binding has not been tested against the installed CLI
+here; Astra owns the separate probe of actual ACP options.
+
+Select the native model `opencode/deepseek-v4.1-flash-free` under OpenCode in the model
+picker. The omitted reasoning choice resolves to `low`, the lowest enabled variant
+for this requested model. Explicit reasoning is an exact native variant: it is never
+rounded, renamed or retried at another level. There is no default model or catalogue
+substitution. Unsupported variants (including Off when absent) fail before dispatch.
+Only the reasoning option has a native ACP turn binding. Other explicit generation
+options, including output caps, sampling and provider routing, are refused rather than
+ignored; clear inherited unsupported generation overrides when choosing OpenCode.
+The resolved settings keep the host schema's 8192-token bookkeeping value; it is not
+an enforced native output cap.
+The descriptor has no fallback models; a failed/empty ACP discovery leaves an empty
+picker. Token limits remain unknown unless existing exact-identity metadata or runtime
+ACP usage supplies them.
+
+Executable discovery uses the shared runtime lookup, including PATH, Windows npm and
+WinGet folders, `~/.opencode/bin` and `~/.local/bin`. It preserves the existing home,
+XDG directories and `OPENCODE_CONFIG` / `OPENCODE_CONFIG_DIR` paths. It neither creates
+nor replaces profiles. The plugin requires `allowAmbientLogin: true`, uses the CLI's
+existing profile and rejects `apiKeySecret`. Ambient key/token variables are excluded.
+Availability only establishes an executable version; it does not prove account access.
+Install and sign-in actions remain user driven through the existing harness methods.
+
+The binding's state transitions are the existing ACP machine:
+
+| State/event | Action/invariant |
+| --- | --- |
+| Start → initialize → new/load → idle | Require a reported version of at least 1.19.6; preserve the established resume fallback notes |
+| Idle → model selection | Require an advertised enabled model; set it and require a confirming config response |
+| Idle → variant selection | Read refreshed model-specific options; set the exact variant and confirm the model and variant together |
+| Idle → prompt | Recheck both choices immediately before every prompt, including steered prompts |
+| Prompting → cancel → native stop | Reuse ACP cancel and timeout/kill behavior; do not start a second prompt before the stop |
+| Selection failure / turn end / plugin teardown | Report failure where applicable and close the owned client/MCP host through the existing lifecycle |
+
+The strict contract currently requires `session/new` or `session/load` to return
+`configOptions` containing a unique `type: "select"` model option (`id: "model"` or
+`category: "model"`) and a unique variant option (`id: "variant"`, `id: "thought_level"`
+or `category: "thought_level"`). Flat and grouped `options` are supported; disabled
+entries/groups are excluded. Values are native strings. Each `session/set_config_option`
+must return the full config options with the requested `currentValue`; the variant
+response must still confirm the selected model. Missing, ambiguous, rejected or
+unconfirmed choices fail explicitly. Model discovery selects each advertised model in
+an owned, bounded ACP session to read its own variant choices; it sends no prompt.
+
+Astra's contract probe should record only sanitized initialize/new/load/set-option
+responses, executable version, native option IDs/values and confirmation behavior.
+Confirm the exact model and `low` after both setters, test a refused variant, then
+exercise streaming, cancellation, resume and process cleanup separately. If 1.19.6
+uses another option shape or an experimental model setter, adapt the binding with a
+captured contract fixture; do not silently fall back to another method/model/variant.
+Do not read credential files or modify an existing profile for this probe.
+
+Offline verification instructions for Astra, from the Harness Git root (not run in
+the implementation session):
+
+```sh
+bun test tests/harnesses/OpenCode.test.ts tests/harnesses/CliRuntime.test.ts tests/harnesses/Models.test.ts tests/protocol/Harnesses.test.ts
+bun test tests/harnesses/AcpClient.test.ts tests/harnesses/AcpSession.test.ts tests/harnesses/AcpSignals.test.ts
+bun run typecheck
+bun run docs:check
+```
+
+These are scoped feature-development checks, not a claim that the desktop was built.
+Regenerate the protocol artifacts with `bun run protocol:generate` after the new harness wire ID is reviewed; no generated artifacts were rebuilt
+in this session. API `Modules.ts` adds only the OpenCode import and bundled module-map
+entry. Those two lines are the handoff boundary with the concurrent 11B API work;
+the implementation session could not identify a reachable 11B session.
 
 ## Model metadata and availability
 

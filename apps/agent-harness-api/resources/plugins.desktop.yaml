@@ -80,6 +80,10 @@ plugins:
   - id: antigravity
     module: "@agent-harness/plugin-harnesses/Antigravity"
     options: { allowAmbientLogin: true }
+  # OpenCode over ACP: use the existing profile; native model and variant are confirmed before dispatch.
+  - id: opencode
+    module: "@agent-harness/plugin-harnesses/OpenCode"
+    options: { allowAmbientLogin: true }
   - id: projects
     module: "@agent-harness/plugin-projects/Detect"
   - id: builtin

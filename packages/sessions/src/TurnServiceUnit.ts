@@ -1,6 +1,6 @@
-import type { ISessionUnitOfWork } from "./repositories/UnitOfWork";
+import { TransactionOwnership, type ISessionUnitOfWork } from "./repositories/UnitOfWork";
 
-type ServiceRepositories = Omit<ISessionUnitOfWork, keyof AsyncDisposable | "commit" | "rollback" | "lostConnection" | "leaseTimeout" | "pluginTable" | "outside">;
+type ServiceRepositories = Omit<ISessionUnitOfWork, keyof AsyncDisposable | "commit" | "rollback" | "lostConnection" | "leaseTimeout" | "pluginTable" | "outside" | "transactionCapabilities">;
 
 const REPOSITORIES = {
   browserAutomation: { get: true, byRequest: true, list: true, pendingCaptures: true, pendingActions: true, add: true, replace: true, deleteForSession: true },
@@ -101,6 +101,13 @@ export function borrowTurnUnit(uow: ISessionUnitOfWork, check: () => void): { re
     for (const key of Object.keys(methods)) repository[key] = method(sources[name], key, true);
     members[name] = facade(repository);
   }
+  const transaction = {
+    async transactionCapabilities() {
+      const capability = await uow.transactionCapabilities?.();
+      return { ownership: TransactionOwnership.Borrowed, afterCommit: capability?.afterCommit === true };
+    },
+  };
+  members.transactionCapabilities = method(transaction, "transactionCapabilities", true);
   members.lostConnection = method(uow, "lostConnection", false);
   members.leaseTimeout = method(uow, "leaseTimeout", false);
   return {

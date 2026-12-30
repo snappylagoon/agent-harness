@@ -363,10 +363,14 @@ The host supplies the authenticated `AiCaller` and trusted tenant in service
 options. Commands supply only a name, operation ID and expected `updatedAt`.
 No remote user/principal mapping is inferred from those fields.
 
-This path does no folder, pin-file, git, upload or network work. The caller owns
-one unit per request, invokes commands sequentially in that unit, and commits or
-rolls back before returning success. Missing receipt or after-commit support
-fails closed. Name length is bounded at 200 characters; operation IDs accept
+This path does no folder, pin-file, git, upload or network work. The transaction
+owner supplies one unit per request or a borrowed generation callback; commands
+run sequentially and its owner commits or rolls back before returning success.
+`transactionCapabilities()` declares `ownership` (`owned` or `borrowed`) and
+transactional `afterCommit` support. Borrowed facades forward safe metadata and
+retain their guarded settlement getters. The service never reads those getters.
+Missing receipt/capability support and autocommit units fail closed. Lazy units
+forward the metadata after their actual unit opens. Name length is bounded at 200 characters; operation IDs accept
 1–128 ASCII letters/digits plus `.`, `_`, `:` and `-` after the first character.
 
 The service resolves the project inside its configured tenant, locks it, and
@@ -392,17 +396,27 @@ remain separate from project metadata rights.
 `project_rename_receipts` keys bind tenant, project, caller ID, caller kind and
 operation ID. SHA-256 fingerprints include the original name (before trimming)
 and expected revision as well as that scope and operation kind. The retry window
-is seven days, using the unit clock. Old receipts remain recorded and old keys
-are rejected; no automatic deletion resets operation identity. Receipts contain
-no project filesystem path. A receipt is provisional until the outer unit commits.
-The event ID correlates the precise mutation; it is not a scoped replay cursor.
+is seven days, using the unit clock. Expired keys remain recorded and rejected;
+successful project rename activity compacts expired names/fingerprints into key
+tombstones in the same savepoint. This is lazy compaction, not a timed purge:
+inactive projects retain stored payloads until that activity or project deletion.
+Project deletion removes all its receipt rows and tombstones in the same unit;
+rollback restores them. It does not erase durable bus events, which retain their
+existing bus replay/retention policy. The client operation ID stays in its private
+receipt key and is never included in the project-viewer event payload. Receipts
+contain no project filesystem path and are provisional until outer commit. The
+event ID correlates the mutation; it is not a scoped replay cursor.
 
 The implementation is in the existing sessions project service and MikroORM
 project repository. The additive table is registered with `PROJECTS_ENTITIES`;
 existing provider schema setup creates missing tables, with historical migrations
 unchanged. No migration or database operation was executed during implementation.
 Tests authored in `packages/storage/tests/ProjectRenames.test.ts` target disposable
-local libSQL and SQLite stores; tests and typechecks remain unexecuted in this
+local libSQL and SQLite stores. Their Windows cleanup uses the existing asynchronous
+`HarnessSessions.test.ts` GC/retry pattern after each test, allowing native handles
+to finish closing. `packages/storage/tests/Savepoints.test.ts` covers busy abandonment
+and cleanup failures with fake managers: no new lease or vanished-savepoint rollback
+may mask the primary error. Tests and typechecks remain unexecuted in this
 implementation session. Astra owns verification, including PostgreSQL row-lock
 races, prior-schema upgrades, provider lock failures and crash/reopen recovery.
 
@@ -410,5 +424,5 @@ This service slice does not add a protocol, HTTP, SDK or UI route, or alter the
 legacy `update` method. Host transport admission and receipt envelopes are the
 next integration step. Shared reusable data/file package placement, scoped
 ordered replay/snapshot cursors, other record commands, file recovery and a
-retention/cleanup policy remain Wave 11A work. No shared-data package dependency
+broader retention/cleanup policies remain Wave 11A work. No shared-data package dependency
 is needed for this Harness-owned rename path.

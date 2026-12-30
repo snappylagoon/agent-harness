@@ -43,6 +43,9 @@ export function lazyUnit(real: Promise<ISessionUnitOfWork>): ISessionUnitOfWork 
       if (property === "leaseTimeout") {
         return (error: unknown): boolean => opened?.leaseTimeout(error) ?? false;
       }
+      if (property === "transactionCapabilities") {
+        return async () => await (await real).transactionCapabilities?.();
+      }
       if (property === "afterCommit") {
         return opened?.afterCommit?.bind(opened);
       }

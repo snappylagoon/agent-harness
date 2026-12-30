@@ -1,5 +1,6 @@
 
 import type { IClock } from "@agent-harness/core";
+import { TransactionOwnership, type UnitTransactionCapabilities } from "@agent-harness/sessions";
 import { MikroAutomationScriptRepository } from "./repositories/AutomationScripts";
 import { MikroAutomationRuns, MikroAutomationGrants, MikroAutomationArtifacts } from "./repositories/AutomationRuns";
 import { MikroBrowserAutomation } from "./repositories/BrowserAutomation";
@@ -91,6 +92,10 @@ const LOST =
   /(use a )?closed database|database (is )?closed|database connection|connection is not open|disk i\/o error|unable to open database|not a database|connection (terminated|closed)|terminating connection|not queryable|connection error|ECONNRESET|57P01/i;
 
 export class MikroSessionUnitOfWork implements ISessionUnitOfWork {
+  transactionCapabilities(): UnitTransactionCapabilities {
+    return { ownership: TransactionOwnership.Owned, afterCommit: this.unit.transactional };
+  }
+
   constructor(
     private readonly unit: MikroUnit,
     readonly clock?: IClock,

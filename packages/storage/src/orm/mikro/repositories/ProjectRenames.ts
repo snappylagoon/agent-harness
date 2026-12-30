@@ -47,10 +47,16 @@ export async function renameProjectOnce(unit: MikroUnit, project: Project, calle
     if (changed !== 1) throw new SessionConflict(AiErrorCode.ProjectConflict, "project changed since it was read", { latestUpdatedAt: current.updatedAt.toISOString() });
     const receipt = { ...key, name, updatedAt, eventId: newId(), createdAt: now, fingerprint };
     await unit.insert(ProjectRenameReceiptEntity, receipt);
+    // Keep minimal expired-key tombstones, but discard old receipt payloads on
+    // successful project activity. Never delete keys and accidentally permit reuse.
+    await unit.update(ProjectRenameReceiptEntity, {
+      tenant: current.tenant, projectId: current.id,
+      createdAt: { $lt: new Date(now.getTime() - PROJECT_RENAME_RETRY_MS) }, name: { $ne: "" },
+    }, { name: "", fingerprint: "" });
     await new MikroEventLog(unit).append({
       id: receipt.eventId, type: EventType.ProjectUpdated, source: EVENT_SOURCE, subject: current.id, time: now.toISOString(),
       data: { project_id: current.id, tenant: current.tenant, owner_id: current.ownerId,
-        actor_id: caller.id, actor_kind: caller.kind, operation_id: input.operationId, updated_at: updatedAt.toISOString() },
+        actor_id: caller.id, actor_kind: caller.kind, updated_at: updatedAt.toISOString() },
     });
     appended = true;
     return receiptOf(receipt);

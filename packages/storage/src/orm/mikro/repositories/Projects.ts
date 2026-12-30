@@ -2,7 +2,7 @@
 import type { IProjectPersonRepository, IProjectRepository, ISessionProjectRepository, Project, ProjectPerson, ProjectRepo, SessionProject } from "@agent-harness/sessions";
 import { EventType } from "@agent-harness/event-bus";
 import type { SessionProjectChangedData } from "@agent-harness/event-bus";
-import { ProjectEntity, ProjectPersonEntity, ProjectRepoEntity, SessionProjectEntity } from "../Entities";
+import { ProjectEntity, ProjectPersonEntity, ProjectRepoEntity, SessionProjectEntity, ProjectRenameReceiptEntity } from "../Entities";
 import type { MikroUnit } from "../Unit";
 import { MikroIssueRepository } from "./Issues";
 import { emitEvent } from "./Emit";
@@ -68,6 +68,7 @@ export class MikroProjectRepository implements IProjectRepository {
       await removeBinding(this.unit, binding);
     }
     await this.unit.delete(ProjectPersonEntity, { projectId: id });
+    await this.unit.delete(ProjectRenameReceiptEntity, { tenant, projectId: id });
     await new MikroIssueRepository(this.unit).removeByProject(tenant, id);
     if ((await this.unit.delete(ProjectEntity, { tenant, id })) > 0) {
       await emitEvent(this.unit, EventType.ProjectDeleted, id, { project_id: id, tenant, owner_id: deleted.ownerId });

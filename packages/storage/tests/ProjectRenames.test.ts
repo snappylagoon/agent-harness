@@ -1,18 +1,34 @@
-import { describe, expect, spyOn, test } from "bun:test";
+import { afterEach, describe, expect, spyOn, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { AiCallerKind, AiErrorCode, ProjectRole, type AiCaller } from "@agent-harness/core";
 import { ManualClock } from "@agent-harness/core/Clock";
-import { newProject, newProjectPerson, type ISessionUnitOfWork } from "@agent-harness/sessions";
+import { newProject, newProjectPerson, TransactionOwnership, type ISessionUnitOfWork } from "@agent-harness/sessions";
 import { ProjectService, ProjectTeam } from "@agent-harness/sessions/services";
 import { EventType } from "@agent-harness/event-bus";
 import { openStorage, type IStorage } from "../src/Storage";
 import { onEventsCommitted } from "../src/EventWake";
+import { lazyUnit } from "../src/LazyUnit";
+import { borrowTurnUnit } from "@agent-harness/sessions/TurnServiceUnit";
 import { ProjectRenameReceiptEntity } from "../src/orm/mikro/EntitiesProjects";
 import { MikroEventLog } from "../src/orm/mikro/repositories/EventLog";
 import { PROJECT_RENAME_RETRY_MS } from "../src/orm/mikro/repositories/ProjectRenames";
 import { runDetached, type MikroUnit } from "../src/orm/mikro/Unit";
+
+const temporaryDirectories: string[] = [];
+afterEach(async () => {
+  for (const directory of temporaryDirectories.splice(0)) {
+    for (let attempt = 0; ; attempt += 1) {
+      Bun.gc(true);
+      try { rmSync(directory, { recursive: true, force: true }); break; }
+      catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== "EBUSY" || attempt >= 5) throw error;
+        await Bun.sleep(25);
+      }
+    }
+  }
+});
 
 const caller = (id: string): AiCaller => ({ id, kind: AiCallerKind.User, name: null });
 const owner = caller("owner"), editor = caller("editor"), viewer = caller("viewer");
@@ -26,6 +42,7 @@ type World = { storage: IStorage; uow: ISessionUnitOfWork; clock: ManualClock; u
 for (const driver of ["libsql", "sqlite"]) describe(`${driver} transactional project rename`, () => {
   const scenario = async (work: (world: World) => Promise<void>) => {
     const directory = mkdtempSync(join(tmpdir(), "project-rename-"));
+    temporaryDirectories.push(directory);
     const url = `${driver}:${join(directory, "test.db").replaceAll("\\", "/")}`;
     const clock = new ManualClock(new Date("2026-12-30T00:00:00Z"));
     let storage: IStorage | undefined;
@@ -44,8 +61,6 @@ for (const driver of ["libsql", "sqlite"]) describe(`${driver} transactional pro
     } finally {
       await uow?.rollback();
       await storage?.close();
-      Bun.gc(true);
-      rmSync(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 25 });
     }
   };
 
@@ -62,6 +77,8 @@ for (const driver of ["libsql", "sqlite"]) describe(`${driver} transactional pro
       expect(await unitOf(retry).count(ProjectRenameReceiptEntity, { projectId: project.id })).toBe(1);
       const events = await new MikroEventLog(unitOf(retry)).read(0, 100, [EventType.ProjectUpdated]);
       expect(events.map(event => event.id)).toEqual([receipt.eventId]);
+      expect(events[0]?.data).not.toHaveProperty("operation_id");
+      expect(JSON.stringify(events[0]?.data)).not.toContain(input.operationId);
       await retry.commit();
       expect(wakes).toBe(1);
     } finally { stop(); }
@@ -182,8 +199,78 @@ for (const driver of ["libsql", "sqlite"]) describe(`${driver} transactional pro
     expect(await unitOf(uow).count(ProjectRenameReceiptEntity, {})).toBe(0);
   }));
 
+  test("borrowed commands use capability metadata without accessing settlement hooks", async () => scenario(async ({ uow, project, input }) => {
+    const borrowed = borrowTurnUnit(uow, () => {});
+    let wakes = 0;
+    const stop = onEventsCommitted(() => { wakes++; });
+    try {
+      expect(await borrowed.unit.transactionCapabilities?.()).toEqual({ ownership: TransactionOwnership.Borrowed, afterCommit: true });
+      expect(() => borrowed.unit.afterCommit).toThrow("cannot settle");
+      const receipt = await service(borrowed.unit).rename(editor, project.id, input);
+      expect(wakes).toBe(0);
+      await uow.commit();
+      expect(wakes).toBe(1);
+      expect((await new MikroEventLog(unitOf(uow)).read(0, 100, [EventType.ProjectUpdated]))[0]?.id).toBe(receipt.eventId);
+    } finally { stop(); borrowed.revoke(); }
+  }));
+
+  test("an unopened lazy unit forwards transaction capabilities", async () => scenario(async ({ uow, project, input }) => {
+    const lazy = lazyUnit(Promise.resolve(uow));
+    expect((await service(lazy).rename(owner, project.id, input)).name).toBe("After");
+  }));
+
+  test("project deletion removes receipts atomically while preserving durable change events", async () => scenario(async ({ uow, project, input }) => {
+    const receipt = await service(uow).rename(owner, project.id, input);
+    await uow.commit();
+    await uow.projects.remove(project.tenant, project.id);
+    expect(await unitOf(uow).count(ProjectRenameReceiptEntity, { tenant: project.tenant, projectId: project.id })).toBe(0);
+    await uow.rollback();
+    expect(await unitOf(uow).count(ProjectRenameReceiptEntity, { projectId: project.id })).toBe(1);
+    await uow.projects.remove(project.tenant, project.id);
+    await uow.commit();
+    expect(await unitOf(uow).count(ProjectRenameReceiptEntity, { projectId: project.id })).toBe(0);
+    expect(await new MikroEventLog(unitOf(uow)).get(receipt.eventId)).not.toBeNull();
+    await expect(service(uow).rename(owner, project.id, input)).rejects.toMatchObject({ code: AiErrorCode.ProjectNotFound });
+  }));
+
+  test("successful activity compacts expired payloads without permitting old key reuse", async () => scenario(async ({ uow, clock, project, input }) => {
+    const first = await service(uow).rename(owner, project.id, input);
+    await uow.commit();
+    clock.advance(PROJECT_RENAME_RETRY_MS / 1_000 + 1);
+    await service(uow).rename(owner, project.id, { ...input, operationId: "fresh-after-expiry", expectedUpdatedAt: first.updatedAt, name: "New name" });
+    await uow.commit();
+    const tombstone = await unitOf(uow).one<{ name: string; fingerprint: string; eventId: string }>(ProjectRenameReceiptEntity,
+      { tenant: project.tenant, projectId: project.id, operationId: input.operationId });
+    expect(tombstone).toMatchObject({ name: "", fingerprint: "", eventId: first.eventId });
+    await expect(service(uow).rename(owner, project.id, input)).rejects.toMatchObject({ code: AiErrorCode.ProjectConflict });
+    expect(await new MikroEventLog(unitOf(uow)).get(first.eventId)).not.toBeNull();
+  }));
+
+  test("failed publication rolls back receipt compaction and keeps the durable prior event", async () => scenario(async ({ uow, clock, project, input }) => {
+    const first = await service(uow).rename(owner, project.id, input);
+    await uow.commit();
+    clock.advance(PROJECT_RENAME_RETRY_MS / 1_000 + 1);
+    const fault = spyOn(MikroEventLog.prototype, "append").mockRejectedValue(Error("publication fault"));
+    try {
+      await expect(service(uow).rename(owner, project.id, {
+        ...input, operationId: "failed-after-expiry", expectedUpdatedAt: first.updatedAt, name: "Never committed",
+      })).rejects.toThrow("publication fault");
+    } finally { fault.mockRestore(); }
+    await uow.commit();
+    const prior = await unitOf(uow).one<{ name: string; fingerprint: string }>(ProjectRenameReceiptEntity,
+      { tenant: project.tenant, projectId: project.id, operationId: input.operationId });
+    expect(prior?.name).toBe(first.name);
+    expect(prior?.fingerprint).not.toBe("");
+    expect(await unitOf(uow).count(ProjectRenameReceiptEntity, { projectId: project.id })).toBe(1);
+    expect(await new MikroEventLog(unitOf(uow)).get(first.eventId)).not.toBeNull();
+  }));
+
   test("incomplete units fail closed before project lookup", async () => scenario(async ({ uow, project, input }) => {
-    const incomplete = { projects: uow.projects, afterCommit: undefined } as unknown as ISessionUnitOfWork;
+    const incomplete = {
+      projects: uow.projects,
+      transactionCapabilities: () => ({ ownership: TransactionOwnership.Owned, afterCommit: false }),
+      get afterCommit() { throw Error("unsupported hook getter must not be accessed"); },
+    } as unknown as ISessionUnitOfWork;
     await expect(service(incomplete).rename(owner, project.id, input)).rejects.toMatchObject({ code: AiErrorCode.ProjectConflict });
     expect(await unitOf(uow).count(ProjectRenameReceiptEntity, {})).toBe(0);
   }));

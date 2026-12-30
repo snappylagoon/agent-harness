@@ -41,7 +41,13 @@ import type { ISessionOperationRunRepository } from "./OperationRuns";
 import type { ISessionUsageRepository } from "./Usage";
 import type { IVectorIndex } from "./VectorIndex";
 
+export const TransactionOwnership = { Owned: "owned", Borrowed: "borrowed" } as const;
+export type TransactionOwnership = (typeof TransactionOwnership)[keyof typeof TransactionOwnership];
+export type UnitTransactionCapabilities = { readonly ownership: TransactionOwnership; readonly afterCommit: boolean };
+
 export interface ISessionUnitOfWork extends AsyncDisposable {
+  /** Safe metadata: borrowed units expose this without exposing settlement hooks. */
+  transactionCapabilities?(): UnitTransactionCapabilities | Promise<UnitTransactionCapabilities | undefined> | undefined;
   afterCommit?(fn: () => void): void;
   readonly selfEditJobs: import("./SelfEditJobs").ISelfEditJobs;
   readonly automationScripts: import("./AutomationScripts").IAutomationScriptRepository;

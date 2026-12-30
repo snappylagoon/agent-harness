@@ -97,8 +97,17 @@ export async function savepoint<T>(unit: MikroUnit, work: () => Promise<T>): Pro
     await run(unit, `release ${name}`);
     return result;
   } catch (error) {
-    await run(unit, `rollback to ${name}`);
-    await run(unit, `release ${name}`);
+    // Busy handling may already have abandoned the whole transaction. Opening a
+    // new one to roll back a vanished savepoint both masks the error and retakes a lease.
+    if (unit.open) {
+      try {
+        await run(unit, `rollback to ${name}`);
+        await run(unit, `release ${name}`);
+      } catch {
+        // If savepoint cleanup fails, abandon the transaction, preserving the primary error.
+        try { await unit.rollback(); } catch {}
+      }
+    }
     throw error;
   }
 }

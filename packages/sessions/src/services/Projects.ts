@@ -13,7 +13,7 @@ import type { IAccessPolicy } from "../Access";
 import { SessionConflict, SessionForbidden, SessionNotFound, SessionRefused } from "../Errors";
 import { SessionState, newProject, newProjectPerson, newProjectRepo } from "../records";
 import type { Project, ProjectPerson, ProjectRepo, ProjectRepoDetected } from "../records";
-import type { ISessionUnitOfWork } from "../repositories/UnitOfWork";
+import { TransactionOwnership, type ISessionUnitOfWork } from "../repositories/UnitOfWork";
 import type { RenameProjectInput, ProjectRenameReceipt } from "../repositories/Projects";
 import { outsideSafe } from "./OutsideUnit";
 
@@ -218,12 +218,14 @@ export class ProjectService {
         !(input.expectedUpdatedAt instanceof Date) || !Number.isFinite(input.expectedUpdatedAt.getTime())) {
       throw new SessionRefused(AiErrorCode.InvalidInput, "rename requires a bounded name, operation ID and expected revision");
     }
+    // Snapshot the original command before awaiting capabilities, authorization or a lease.
+    const command = { name: input.name, operationId: input.operationId, expectedUpdatedAt: new Date(input.expectedUpdatedAt.getTime()) };
     const rename = this.projects.renameOnce;
-    if (typeof rename !== "function" || typeof this.options.uow.afterCommit !== "function") {
+    const transaction = await this.options.uow.transactionCapabilities?.();
+    if (typeof rename !== "function" || transaction?.afterCommit !== true ||
+        (transaction.ownership !== TransactionOwnership.Owned && transaction.ownership !== TransactionOwnership.Borrowed)) {
       throw new SessionRefused(AiErrorCode.ProjectConflict, "storage does not support transactional project rename receipts");
     }
-    // Snapshot the original command before awaiting authorization or taking a lease.
-    const command = { name: input.name, operationId: input.operationId, expectedUpdatedAt: new Date(input.expectedUpdatedAt.getTime()) };
     const project = await this.load(caller, id, ProjectAction.Admin, { lock: true });
     return await rename.call(this.projects, project, caller, command);
   }

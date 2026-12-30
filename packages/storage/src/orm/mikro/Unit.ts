@@ -319,7 +319,9 @@ export class MikroUnit {
       } catch (error) {
         if (isBusy(error)) {
           hostLog(HostLogLevel.Warn, HostLogKind.SqlBusy, { phase: "statement", label: this.label, outcome: "abandoned" });
-          await this.abandon();
+          // rollbackNow settles/poisons the unit even when driver rollback fails.
+          // Preserve the original busy error so the owner can classify and retry it.
+          try { await this.abandon(); } catch {}
         }
         throw error;
       } finally {
@@ -332,6 +334,8 @@ export class MikroUnit {
   private async abandon(): Promise<void> {
     await this.rollbackNow();
   }
+
+  get transactional(): boolean { return this.mode === "transaction"; }
 
   get open(): boolean {
     return this.transaction.kind === "active";

@@ -1,7 +1,7 @@
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { builtinModules } from "node:module";
+import { builtinModules, isBuiltin } from "node:module";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import ts from "typescript-ast";
 
@@ -1416,6 +1416,57 @@ function publicSpecifiers(kind: ExternalSdkKind, packageManifest: PackageManifes
   return Object.keys(exportsField).sort().map((key) => EXTERNAL_SDK_NAMES[kind] + (key === "." ? "" : key.slice(1)));
 }
 
+// Bun resolves these compatibility modules to loader identifiers, not files.
+// Keep the set bounded: an unknown non-path result is still an isolation failure.
+const BUN_RESOLUTION_ALIASES = new Set(["abort-controller", "node-fetch", "undici", "ws"]);
+
+export function isRuntimeBuiltinResolution(specifier: string, target: string, isBun = typeof process.versions.bun === "string"): boolean {
+  const canonical = (value: string): string => value.startsWith("node:") ? value.slice(5) : value;
+  if (BUN_RESOLUTION_ALIASES.has(canonical(specifier)) || BUN_RESOLUTION_ALIASES.has(canonical(target)) || specifier === "bun" || target === "bun") {
+    return isBun && specifier === target && (specifier === "bun" || BUN_RESOLUTION_ALIASES.has(specifier));
+  }
+  return isBuiltin(specifier) && isBuiltin(target) && canonical(specifier) === canonical(target);
+}
+
+export function forbiddenResolutionProblems(specifiers: readonly string[], resolutions: unknown, isBun = typeof process.versions.bun === "string"): string[] {
+  if (!isRecord(resolutions)) return ["missing or malformed forbidden resolution report"];
+  const problems: string[] = [];
+  for (const specifier of specifiers) {
+    if (!Object.hasOwn(resolutions, specifier)) {
+      problems.push(specifier + " -> missing resolution result");
+      continue;
+    }
+    const target = resolutions[specifier];
+    if (target === null || typeof target === "string" && isRuntimeBuiltinResolution(specifier, target, isBun)) continue;
+    problems.push(specifier + " -> " + String(target));
+  }
+  return problems;
+}
+
+export function publicResolutionProblems(specifiers: readonly string[], resolutions: unknown, sdkDir: string, fixtureDir: string): string[] {
+  if (!isRecord(resolutions)) return ["missing or malformed public resolution report"];
+  const problems: string[] = [];
+  try {
+    const sdk = realpathSync(sdkDir);
+    const fixture = realpathSync(fixtureDir);
+    if (!isWithin(sdk, fixture)) return ["SDK directory resolves outside fixture: " + sdk];
+    for (const specifier of specifiers) {
+      const target = Object.hasOwn(resolutions, specifier) ? resolutions[specifier] : undefined;
+      if (typeof target !== "string" || !isAbsolute(target) || !isWithin(target, sdk) || !existsSync(target)) {
+        problems.push(specifier + " -> " + String(target));
+        continue;
+      }
+      const actual = realpathSync(target);
+      if (!isWithin(actual, sdk) || !isWithin(actual, fixture) || !statSync(actual).isFile()) {
+        problems.push(specifier + " resolves outside SDK fixture or is not a file: " + target + " -> " + actual);
+      }
+    }
+  } catch (error) {
+    problems.push("public resolution filesystem check failed: " + errorMessage(error));
+  }
+  return problems;
+}
+
 function verifyResolution(project: FixtureProject, packageManifest: PackageManifest, timeoutMs: number, rb: CheckSink): void {
   const name = EXTERNAL_SDK_NAMES[project.kind];
   const specs = publicSpecifiers(project.kind, packageManifest);
@@ -1434,27 +1485,21 @@ function verifyResolution(project: FixtureProject, packageManifest: PackageManif
     rb.push(`resolve:${project.kind}:probe`, false, `resolution probe failed: ${outputSummary(result)}`);
     return;
   }
-  let report: { targets: Record<string, string>; forbidden: Record<string, string | null> };
+  let report: unknown;
   try {
-    report = JSON.parse(result.stdout.trim()) as { targets: Record<string, string>; forbidden: Record<string, string | null> };
+    report = JSON.parse(result.stdout.trim());
   } catch (error) {
     rb.push(`resolve:${project.kind}:probe`, false, `resolution probe returned non-JSON: ${errorMessage(error)}`);
     return;
   }
-  const sdkDir = realpathSync(project.sdkDir);
-  const resolvedProblems: string[] = [];
-  for (const specifier of specs) {
-    const target = report.targets[specifier] ?? "";
-    const resolved = target.startsWith("ERROR:") || target === "" ? target : resolve(target);
-    if (target.startsWith("ERROR:") || !isWithin(resolved, sdkDir)) {
-      resolvedProblems.push(`${specifier} -> ${target}`);
-      continue;
-    }
-    if (!existsSync(resolved) || isWithin(resolved, project.dir) === false) resolvedProblems.push(`${specifier} resolves outside fixture: ${target}`);
+  if (!isRecord(report)) {
+    rb.push(`resolve:${project.kind}:probe`, false, "resolution probe returned a malformed report");
+    return;
   }
+  const resolvedProblems = publicResolutionProblems(specs, report.targets, project.sdkDir, project.dir);
   rb.push(`resolve:${project.kind}:public`, resolvedProblems.length === 0, resolvedProblems.length === 0 ? `${specs.join(", ")} resolve only inside fixture node_modules/@agent-harness/${project.kind}` : resolvedProblems.join("; "));
-  const leaked = forbidden.filter((specifier) => report.forbidden[specifier] !== null && report.forbidden[specifier] !== undefined);
-  rb.push(`resolve:${project.kind}:no-workspace`, leaked.length === 0, leaked.length === 0 ? `undeclared workspace/root packages unresolved through the fallback barrier (${forbidden.length} checked)` : `unexpected resolution: ${leaked.map((specifier) => `${specifier} -> ${report.forbidden[specifier]}`).join("; ")}`);
+  const leaked = forbiddenResolutionProblems(forbidden, report.forbidden);
+  rb.push(`resolve:${project.kind}:no-workspace`, leaked.length === 0, leaked.length === 0 ? `undeclared workspace/root packages unresolved or runtime builtin identifiers through the fallback barrier (${forbidden.length} checked)` : `unexpected resolution: ${leaked.join("; ")}`);
   void name;
 }
 

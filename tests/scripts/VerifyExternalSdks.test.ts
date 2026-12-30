@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { createHash } from "node:crypto";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 
 import { HARNESS_NAME } from "@agent-harness/core/Identity";
@@ -9,6 +9,9 @@ import {
   EXTERNAL_SDK_KINDS,
   EXTERNAL_SDK_NAMES,
   inspectReleaseOutput,
+  isRuntimeBuiltinResolution,
+  forbiddenResolutionProblems,
+  publicResolutionProblems,
   parseVerifyArgs,
   SUPPLIED_COMBINED_RELEASE,
   verifyExternalSdks,
@@ -341,4 +344,99 @@ describe.skipIf(!suppliedPresent)("clean external verification against the suppl
     },
     180_000,
   );
+});
+
+describe("SDK resolution classification", () => {
+  const runtimeTargets = {
+    "abort-controller": "abort-controller",
+    buffer: "node:buffer",
+    events: "node:events",
+    "node-fetch": "node-fetch",
+    process: "node:process",
+    punycode: "node:punycode",
+    string_decoder: "node:string_decoder",
+    undici: "undici",
+    ws: "ws",
+  };
+
+  test("accepts the nine Bun loader results reported for all three fresh SDKs", () => {
+    expect(forbiddenResolutionProblems(Object.keys(runtimeTargets), runtimeTargets, true)).toEqual([]);
+    expect(forbiddenResolutionProblems([SCOPE + "core"], { [SCOPE + "core"]: null }, true)).toEqual([]);
+  });
+
+  test.each([
+    ["fs", "node:fs"],
+    ["node:fs", "fs"],
+    ["node:fs/promises", "node:fs/promises"],
+  ])("recognizes the matching native builtin %s -> %s", (specifier, target) => {
+    expect(isRuntimeBuiltinResolution(specifier, target, false)).toBe(true);
+  });
+
+  test.each(["abort-controller", "node-fetch", "undici", "ws", "bun"])("Bun-only identifier %s is not accepted under Node", specifier => {
+    expect(isRuntimeBuiltinResolution(specifier, specifier, false)).toBe(false);
+  });
+
+  test.each([
+    ["unknown-package", "unknown-package"],
+    ["unknown-package", "node:fs"],
+    ["events", "node:buffer"],
+    ["buffer", "/workspace/node_modules/buffer/index.js"],
+    ["node-fetch", "./node-fetch.js"],
+    ["ws", "C:/workspace/node_modules/ws/index.js"],
+    ["undici", "//server/share/undici.js"],
+    ["abort-controller", "file:///workspace/abort-controller.js"],
+    ["node-fetch", "node:node-fetch"],
+    ["ws", ""],
+  ])("rejects unknown or file alias %s -> %s", (specifier, target) => {
+    expect(isRuntimeBuiltinResolution(specifier, target, true)).toBe(false);
+    expect(forbiddenResolutionProblems([specifier], { [specifier]: target }, true)).toHaveLength(1);
+  });
+
+  test.each([undefined, null, {}, { ws: undefined }, { ws: false }, { ws: {} }])("rejects missing or malformed forbidden results %j", report => {
+    expect(forbiddenResolutionProblems(["ws"], report, true)).toHaveLength(1);
+  });
+
+  function project() {
+    const fixture = tempDir("sdk-resolution-");
+    const sdk = join(fixture, "node_modules/@agent-harness/client-sdk");
+    mkdirSync(sdk, { recursive: true });
+    const entry = join(sdk, "index.js");
+    writeFileSync(entry, "export {};");
+    return { fixture, sdk, entry };
+  }
+  const spec = EXTERNAL_SDK_NAMES["client-sdk"];
+
+  test("accepts an existing public SDK file inside its isolated fixture", () => {
+    const { fixture, sdk, entry } = project();
+    expect(publicResolutionProblems([spec], { [spec]: entry }, sdk, fixture)).toEqual([]);
+  });
+
+  test.each(["builtin", "relative", "missing", "absolute escape", "prefix sibling", "directory", "omitted result"])("rejects public resolution %s", kind => {
+    const { fixture, sdk } = project();
+    const outside = tempDir("sdk-resolution-outside-");
+    const escaped = join(outside, "index.js");
+    writeFileSync(escaped, "export {};");
+    const sibling = sdk + "-other";
+    mkdirSync(sibling);
+    writeFileSync(join(sibling, "index.js"), "export {};");
+    const targets: Record<string, string> = {
+      builtin: "node:fs",
+      relative: "./index.js",
+      missing: join(sdk, "absent.js"),
+      "absolute escape": escaped,
+      "prefix sibling": join(sibling, "index.js"),
+      directory: sdk,
+    };
+    const report = kind === "omitted result" ? {} : { [spec]: targets[kind] };
+    expect(publicResolutionProblems([spec], report, sdk, fixture)).toHaveLength(1);
+  });
+
+  test("rejects a public entry whose containing symlink escapes the fixture", () => {
+    const { fixture, sdk } = project();
+    const outside = tempDir("sdk-resolution-link-target-");
+    writeFileSync(join(outside, "index.js"), "export {};");
+    const link = join(sdk, "linked");
+    symlinkSync(outside, link, process.platform === "win32" ? "junction" : "dir");
+    expect(publicResolutionProblems([spec], { [spec]: join(link, "index.js") }, sdk, fixture)).toHaveLength(1);
+  });
 });

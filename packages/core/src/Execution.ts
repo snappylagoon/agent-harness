@@ -407,7 +407,11 @@ export type ChatRoute = {
   readonly onReport?: (report: ConversionReport) => void;
 };
 
+/** Normalized snapshot and wire usage describe the same request; never add them. */
+export type ChatBindingResult = ChatResult & { readonly usageSnapshot?: import("./generation/UsageSnapshot").AiUsageSnapshot };
+
 export type ChatStreamPiece = {
+  readonly usageSnapshot?: import("./generation/UsageSnapshot").AiUsageSnapshot;
   readonly chunk: ChatStreamChunk;
   readonly providerStop?: string;
   readonly cacheWrite1hTokens?: number;
@@ -420,7 +424,7 @@ export const BINDING_SHAPE_CHAT = "chat";
 export interface IAiBinding {
   readonly shape: typeof BINDING_SHAPE_CHAT;
 
-  generate?(request: ChatRequest, route: ChatRoute, signal?: AbortSignal): Promise<ChatResult | AiCallError>;
+  generate?(request: ChatRequest, route: ChatRoute, signal?: AbortSignal): Promise<ChatBindingResult | AiCallError>;
 
   stream(request: ChatRequest, route: ChatRoute, signal?: AbortSignal): AsyncGenerator<ChatStreamItem>;
 

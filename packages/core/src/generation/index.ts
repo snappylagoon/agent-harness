@@ -118,3 +118,6 @@ export type {
   AiUnrecognised,
   AiUsageFrame,
 } from "./Streaming";
+
+export { AiUsageSnapshotSchema } from "./UsageSnapshot";
+export type { AiUsageSnapshot } from "./UsageSnapshot";

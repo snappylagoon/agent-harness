@@ -2,6 +2,8 @@
 import { z } from "zod";
 
 import { AiCallerSchema } from "../Caller";
+import { AiUsageSnapshotSchema } from "./UsageSnapshot";
+import type { AiUsageSnapshot } from "./UsageSnapshot";
 import { AiCallErrorSchema } from "../Errors";
 import type { AiCallError, AiCallErrorKind } from "../Errors";
 import { AiMessageSchema, AiRole, aiMessageToolUses } from "../Messages";
@@ -92,6 +94,7 @@ export const AiTurnSchema = z
     message: AiMessageSchema,
     stopReason: AiStopReasonSchema,
     usage: AiUsageSchema,
+    usageSnapshot: AiUsageSnapshotSchema.optional(),
     caller: AiCallerSchema.nullable().default(null),
     providerStopReason: z.string().min(1).optional(),
     dispatchedRequest: AiDispatchedRequestSchema.optional(),
@@ -136,6 +139,7 @@ export function aiCallError(fields: {
   readonly errorType?: string;
   readonly retryAfterMs?: number;
   readonly providerStopReason?: string;
+  readonly usageSnapshot?: AiUsageSnapshot;
 }): AiCallError {
   return AiCallErrorSchema.parse({ ...fields, partial: fields.partial ?? null });
 }

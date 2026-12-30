@@ -62,7 +62,8 @@ export async function chatTurn(binding: IAiBinding, request: ChatRequest, route:
   if (isAiCallError(result)) {
     return result;
   }
-  const turn = fromChatResult(result);
+  const converted = fromChatResult(result);
+  const turn = result.usageSnapshot === undefined ? converted : { ...converted, usageSnapshot: result.usageSnapshot };
   return isAiCallError(turn) ? turn : repairTextToolCalls(withDropped(turn, seen.dropped()), request);
 }
 
@@ -76,27 +77,30 @@ export async function* chatEvents(binding: IAiBinding, request: ChatRequest, rou
   const seen = reporting(route, run.dropped ?? []);
   const deltasOf = new ChunkDeltas();
   const assembler = new StreamAssembler({ maxOutputTokens: request.max_completion_tokens ?? null });
+  let usageSnapshot: import("./generation/UsageSnapshot").AiUsageSnapshot | undefined;
   for await (const item of binding.stream(request, seen.route, run.signal)) {
     if (isAiCallError(item)) {
       yield item;
       return;
     }
+    usageSnapshot = item.usageSnapshot ?? usageSnapshot;
     const converted = deltasOf.chunk(item.chunk, item.providerStop);
     if (isAiCallError(converted)) {
-      yield converted;
+      yield usageSnapshot === undefined ? converted : { ...converted, usageSnapshot };
       return;
     }
     for (const delta of converted) {
       const shown = item.cacheWrite1hTokens !== undefined ? withCacheWrite1h(delta, item.cacheWrite1hTokens) : delta;
       const error = assembler.add(shown);
       if (error !== null) {
-        yield error;
+        yield usageSnapshot === undefined ? error : { ...error, usageSnapshot };
         return;
       }
       yield shown;
     }
   }
-  const terminal = assembler.finish();
+  const assembled = assembler.finish();
+  const terminal = usageSnapshot === undefined ? assembled : { ...assembled, usageSnapshot };
   yield isAiCallError(terminal) ? terminal : repairTextToolCalls(withDropped(terminal, seen.dropped()), request);
 }
 

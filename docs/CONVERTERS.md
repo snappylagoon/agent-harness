@@ -24,8 +24,8 @@ error mapping and Harness pricing continue through their existing owners.
 
 ## Shared AI runtime (opt-in)
 
-Harness consumes the versioned `@snappylagoon/ai` 0.2.0 archive from
-`vendor/snappylagoon-ai-0.2.0.tgz`. The adjacent JSON provenance records its
+Harness consumes the versioned `@snappylagoon/ai` 0.2.1 archive from
+`vendor/snappylagoon-ai-0.2.1.tgz`. The adjacent JSON provenance records its
 source commit and measured SHA-256. Core declares the local archive as a runtime
 dependency; the root declares it for tooling. Neither resolves a sibling checkout.
 Usage normalization above is the default across the existing converters.
@@ -87,8 +87,22 @@ Observed `native_finish_reason` or `finish_reason` remains in the error's
 an error with its raw reason. Partial output is never a successful completion or
 a tool-execution request.
 
-Cumulative usage is merged as snapshots. Unknown totals stay absent. Reported
-OpenAI USD cost, including zero, is carried through public shared usage events.
+Cumulative usage is merged as snapshots, not added. Shared stream pieces, generated
+binding results, terminal `AiTurn` values and errors retain `usageSnapshot` with
+optional normalized counts and currency-tagged `estimatedCost`. The envelope is
+retained before OpenRouter schema conversion. Missing counts remain absent;
+explicit zero survives snapshot replacement. Partial and cost-only summaries are
+emitted before errors/cancellation as well as on success. The usage observer sees
+each provider snapshot once; summaries do not invoke it again. A summary fences
+retries even without an observer.
+
+Complete OpenRouter `chunk.usage` / result totals remain a compatibility projection
+of the same snapshot, never an additional charge. Existing domain `AiUsage` still
+uses required counts and its legacy zero-filled view when totals are unknown;
+consumers needing presence or non-USD currency must read `usageSnapshot` instead.
+This opt-in envelope retention does not claim that storage/billing/UI consumers
+have adopted partial estimates. Reported OpenAI USD cost, including zero, is
+carried through public shared usage events.
 Non-USD costs supplied by custom providers require an explicit usage observer.
 Unrepresentable output images, audio, annotations and logprobs produce a refusal.
 Harness retains pricing, attribution and tool execution.
@@ -101,7 +115,7 @@ The adapter does not expose embeddings, rerank, media jobs or model discovery.
 A JSON format request alone does not claim local validation of returned text.
 
 Default transport adoption still needs the richer input paths above and
-agreement on strict SSE content-type/terminator requirements. AI 0.2.0 requires
+agreement on strict SSE content-type/terminator requirements. AI 0.2.1 requires
 `text/event-stream`, a recognized finish reason and `[DONE]`; missing terminators
 and unknown finish reasons fail explicitly. SharedAi emits a canceled error on
 caller abort while legacy HTTP streaming suppresses it. Generic shared-stream
@@ -114,11 +128,17 @@ Existing default bindings retain their behavior.
 factory with image/refusal, HTTP and in-band error, concurrent-call, timeout,
 keepalive, cancellation, late response, socket and cost cases.
 `tests/converters/SharedAiRetry.test.ts` covers attempts, backoff, Retry-After,
-wait cancellation, observable-output fencing, partial messages and raw stop details. During feature
+wait cancellation, observable-output fencing, partial messages and raw stop details.
+`tests/converters/SharedAiUsage.test.ts` covers partial/zero/cost-only snapshots on
+success, error and cancellation, observer delivery and single-count wire projection.
+AI 0.2.1 comes from source `97e26485cfefde11f5eba8057dcad834c0dbdd20`;
+its archive SHA-256 is `86ff24402d903be7bc163f904c608e27f79b630888a45eb9b67c4ede1544126e`.
+The retry milestone is `409eea807dcb98bb3945c2572872e18b40d61a0a`.
+Independent replay remains required; no tests or builds ran during this adoption. During feature
 development the focused verifier can run from the Harness Git root:
 
 ```sh
-bun --no-env-file --no-install --conditions=repo test tests/converters/SharedAiBinding.test.ts tests/converters/SharedAiParity.test.ts tests/converters/SharedAiRetry.test.ts tests/core/StreamRetry.test.ts tests/converters/Usage.test.ts tests/converters/openai/OpenAi.test.ts tests/bindings/Protocols.test.ts --reporter=verbose --timeout=10000
+bun --no-env-file --no-install --conditions=repo test tests/converters/SharedAiBinding.test.ts tests/converters/SharedAiParity.test.ts tests/converters/SharedAiRetry.test.ts tests/converters/SharedAiUsage.test.ts tests/core/StreamRetry.test.ts tests/converters/Usage.test.ts tests/converters/openai/OpenAi.test.ts tests/bindings/Protocols.test.ts --reporter=verbose --timeout=10000
 bun run golden --only=G00-typecheck
 bun run golden --only=G00-guards
 bun run golden --only=G00-docs

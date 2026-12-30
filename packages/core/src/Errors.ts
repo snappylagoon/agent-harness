@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import { AiMessageSchema } from "./Messages";
+import { AiUsageSnapshotSchema } from "./generation/UsageSnapshot";
 
 export const AiCallErrorKind = {
   Transport: "transport",
@@ -30,6 +31,7 @@ export const AiCallErrorSchema = z
     errorType: z.string().min(1).optional(),
     retryAfterMs: z.number().finite().nonnegative().optional(),
     providerStopReason: z.string().min(1).optional(),
+    usageSnapshot: AiUsageSnapshotSchema.optional(),
   })
   .readonly();
 export type AiCallError = z.infer<typeof AiCallErrorSchema>;

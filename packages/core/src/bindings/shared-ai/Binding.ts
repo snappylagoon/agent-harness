@@ -1,6 +1,7 @@
 import { toHarnessStream } from "@snappylagoon/ai/adapters/harness";
 import type { AiFailure, AiProvider, GenerationRequest, TokenUsage } from "@snappylagoon/ai/contracts";
 import { stream } from "@snappylagoon/ai/generation";
+import { mergeUsage } from "@snappylagoon/ai/usage";
 import { createOpenAiCompatibleProvider } from "@snappylagoon/ai/providers/openai-compatible";
 import type { OpenAiCompatibleOptions } from "@snappylagoon/ai/providers/openai-compatible";
 
@@ -8,10 +9,10 @@ import { AiErrorCode } from "../../ErrorCodes";
 import { AiCallErrorKind } from "../../Errors";
 import type { AiCallError } from "../../Errors";
 import { BINDING_SHAPE_CHAT } from "../../Execution";
-import type { ChatRoute, ChatStreamItem, IAiBinding } from "../../Execution";
+import type { ChatBindingResult, ChatRoute, ChatStreamItem, IAiBinding } from "../../Execution";
 import { ChunkAssembler } from "../../converters/ChunkAssembler";
 import { ChatStreamChunkSchema, emptyReport } from "../../converters/Converter";
-import type { ChatRequest, ChatResult } from "../../converters/Converter";
+import type { ChatRequest } from "../../converters/Converter";
 import { requestError } from "../Errors";
 import { toSharedAiRequest } from "./Request";
 import { sharedAiError } from "./Errors";
@@ -75,6 +76,7 @@ export class SharedAiBinding implements IAiBinding {
     if (!converted.ok) { yield requestError(AiErrorCode.UnsupportedSetting, `${converted.error.field}: ${converted.error.message}`); return; }
     route.onReport?.(emptyReport());
     const assembled = new ChunkAssembler();
+    let usageSnapshot: TokenUsage | undefined;
     let observedUsage = false;
     const onUsage = this.options.onUsage === undefined ? undefined : (usage: TokenUsage): void => {
       observedUsage = true;
@@ -86,9 +88,11 @@ export class SharedAiBinding implements IAiBinding {
     });
     for await (const item of items) {
       if (!("chunk" in item)) {
-        yield aiCallError({ ...item, partial: item.partial ?? sharedAiPartial(assembled.end()) });
+        yield aiCallError({ ...item, partial: item.partial ?? sharedAiPartial(assembled.end()),
+          ...(usageSnapshot === undefined ? {} : { usageSnapshot }) });
         return;
       }
+      if (item.usageSnapshot !== undefined) usageSnapshot = mergeUsage(usageSnapshot, item.usageSnapshot);
       assembled.push(item.chunk);
       yield item;
     }
@@ -119,9 +123,11 @@ export class SharedAiBinding implements IAiBinding {
           yield aiCallError({ ...item, ...facts });
           return;
         }
+        // Retain the public envelope before parsing the legacy OpenRouter projection.
+        const usageSnapshot = item.usage;
         const checked = ChatStreamChunkSchema.safeParse(item.chunk);
-        if (!checked.success) { yield aiCallError({ ...requestError(AiErrorCode.StreamError, "shared AI returned an invalid OpenRouter chunk"), ...facts }); return; }
-        yield { chunk: checked.data, ...(providerStopReason === undefined ? {} : { providerStop: providerStopReason }) };
+        if (!checked.success) { yield aiCallError({ ...requestError(AiErrorCode.StreamError, "shared AI returned an invalid OpenRouter chunk"), ...facts, ...(usageSnapshot === undefined ? {} : { usageSnapshot }) }); return; }
+        yield { chunk: checked.data, ...(usageSnapshot === undefined ? {} : { usageSnapshot }), ...(providerStopReason === undefined ? {} : { providerStop: providerStopReason }) };
       }
     } finally {
       // Abort before requesting return, so a blocked provider cannot hold cleanup open.
@@ -130,13 +136,15 @@ export class SharedAiBinding implements IAiBinding {
     }
   }
 
-  async generate(request: ChatRequest, route: ChatRoute, signal?: AbortSignal): Promise<ChatResult | AiCallError> {
+  async generate(request: ChatRequest, route: ChatRoute, signal?: AbortSignal): Promise<ChatBindingResult | AiCallError> {
     const assembler = new ChunkAssembler();
+    let usageSnapshot: TokenUsage | undefined;
     for await (const item of this.stream(request, route, signal)) {
       if (!("chunk" in item)) return item;
+      if (item.usageSnapshot !== undefined) usageSnapshot = mergeUsage(usageSnapshot, item.usageSnapshot);
       assembler.push(item.chunk);
     }
-    return assembler.end();
+    return { ...assembler.end(), ...(usageSnapshot === undefined ? {} : { usageSnapshot }) };
   }
 }
 

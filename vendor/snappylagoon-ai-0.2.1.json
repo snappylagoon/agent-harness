@@ -1,0 +1,9 @@
+{
+  "name": "@snappylagoon/ai",
+  "version": "0.2.1",
+  "sourceCommit": "97e26485cfefde11f5eba8057dcad834c0dbdd20",
+  "archive": "snappylagoon-ai-0.2.1.tgz",
+  "sha256": "86ff24402d903be7bc163f904c608e27f79b630888a45eb9b67c4ede1544126e",
+  "packCommand": "bun --no-env-file pm pack --ignore-scripts --filename <archive>",
+  "status": "private TypeScript preview; not a public release"
+}

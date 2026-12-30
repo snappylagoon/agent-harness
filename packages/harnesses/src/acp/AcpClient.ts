@@ -104,6 +104,11 @@ export class AcpClient {
   private turnId = "";
   private cancelTimer: ReturnType<typeof setTimeout> | null = null;
   private initialized: AcpInitializeResult | null = null;
+  private sessionConfigOptions: readonly unknown[] = [];
+
+  get configOptions(): readonly unknown[] {
+    return this.sessionConfigOptions;
+  }
 
   private constructor(
     private readonly options: AcpClientOptions,
@@ -194,6 +199,10 @@ export class AcpClient {
     const parsed = parseAcpSessionUpdate(params);
     if (parsed === undefined) return;
     const current = this.session;
+    if ((current.phase === AcpSessionPhase.Idle || current.phase === AcpSessionPhase.Prompting) &&
+        parsed.sessionId === current.sessionId && parsed.update.sessionUpdate === AcpSessionUpdateKind.ConfigOptionUpdate) {
+      this.sessionConfigOptions = parsed.update.configOptions;
+    }
     if (current.phase !== AcpSessionPhase.Prompting || parsed.sessionId !== current.sessionId) return;
     const turnId = this.turnId;
     const effect = this.dispatch({ kind: AcpSessionEventKind.Update, turnId });
@@ -309,9 +318,26 @@ export class AcpClient {
   }
 
   private reportOptions(configOptions: unknown): void {
+    this.sessionConfigOptions = Array.isArray(configOptions) ? configOptions : [];
     if (Array.isArray(configOptions) && configOptions.length) {
       this.options.handlers.onUpdate({ sessionUpdate: AcpSessionUpdateKind.ConfigOptionUpdate, configOptions }, this.turnId);
     }
+  }
+
+  /** Strict callers require a full response confirming the exact selected value. RPC failures propagate. */
+  async requireConfigOption(configId: string, value: string): Promise<void> {
+    const current = this.session;
+    if (current.phase !== AcpSessionPhase.Idle) throw new Error("ACP config selection requires an idle session");
+    const result = await this.connection.request<{ configOptions?: unknown[] } | null>(AcpAgentMethod.SessionSetConfigOption, {
+      sessionId: current.sessionId, configId, value,
+    }, { signal: AbortSignal.timeout(this.options.initializeTimeoutMs ?? DEFAULT_INITIALIZE_TIMEOUT_MS) });
+    this.reportOptions(result?.configOptions);
+    const confirmed = this.sessionConfigOptions.some(raw => {
+      if (typeof raw !== "object" || raw === null) return false;
+      const option = raw as { id?: unknown; currentValue?: unknown };
+      return option.id === configId && option.currentValue === value;
+    });
+    if (!confirmed) throw new Error("ACP did not confirm '" + configId + "' = '" + value + "'");
   }
 
   async setConfigOption(configId: string, value: string): Promise<boolean> {

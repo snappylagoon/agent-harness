@@ -87,6 +87,23 @@ export interface HarnessDescriptor {
 
 export const HARNESS_DESCRIPTORS: readonly HarnessDescriptor[] = [
   {
+    id: HarnessId.OpenCode,
+    displayName: "OpenCode",
+    executable: "opencode",
+    windowsNames: ["opencode.exe", "opencode.cmd"],
+    versionArgv: ["--version"],
+    minimumVersion: "1.19.6",
+    // User-supplied baseline; actual ACP options are probed separately by Astra.
+    recordedVersion: "1.19.6",
+    loginArgv: ["auth", "login"],
+    installArgv: [],
+    installHint: "Install OpenCode from opencode.ai/docs",
+    authStatusArgv: null,
+    docsUrl: "https://opencode.ai/docs/",
+    models: [],
+    modelDiscovery: { source: HarnessModelSource.Acp },
+  },
+  {
     id: HarnessId.ClaudeCode,
     displayName: "Claude Code",
     executable: "claude",

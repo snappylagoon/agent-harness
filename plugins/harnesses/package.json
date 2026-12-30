@@ -11,6 +11,7 @@
     "./ClaudeCode": "./src/ClaudeCode.ts",
     "./Codex": "./src/Codex.ts",
     "./Grok": "./src/Grok.ts",
+    "./OpenCode": "./src/OpenCode.ts",
     "./Pi": "./src/Pi.ts",
     "./Router": "./src/Router.ts",
     "./Cli": "./src/Cli.ts",

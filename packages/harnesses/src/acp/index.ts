@@ -18,4 +18,6 @@ export { ACP_TOOL_NAMES, AcpTurnSignals, endOfStopReason, outputOfCall, permissi
 export { AcpAuthMethodId, AcpEnvName, GROK_DIALECT, acpChildEnvironment, agentInitializeParams, type AcpDialect } from "./Dialect";
 export { ANTIGRAVITY_DIALECT, ANTIGRAVITY_VERSION_GATES, antigravityArgv, antigravityDialect, antigravityVersionGate, type AntigravityVersionGate } from "./AntigravityDialect";
 export { antigravityRuntime, type AntigravityRuntime } from "./AntigravityRuntime";
+export { OPENCODE_DIALECT } from "./OpenCodeDialect";
+export { discoverOpenCodeModels } from "./OpenCodeModels";
 export { discoverAntigravityModels, parseAntigravityAccountUsage, parseAntigravityModels, readAntigravityAccountUsage, type AntigravityAccountUsage } from "./AntigravityAccount";

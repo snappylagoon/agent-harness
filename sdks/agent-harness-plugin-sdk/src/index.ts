@@ -142,7 +142,7 @@ export { HarnessAvailability, HarnessId, envSecretResolver } from "@agent-harnes
 export type { IHarnessEntry } from "@agent-harness/kernel/Authoring";
 export { AiHarnessRegistry, CliHarness, INTERNAL_HARNESS_CAPABILITIES, INTERNAL_HARNESS_NAME, aiHarnessCapabilities, failedEnd } from "@agent-harness/agent/Authoring";
 export type { AiAgentContext, AiHarnessCapabilities, AiHarnessSignal, CliHarnessOptions, IAiCliBinding, IAiHarness, IAiHarnessServices } from "@agent-harness/agent/Authoring";
-export { ANTIGRAVITY_DIALECT, AcpHarness, GROK_DIALECT, antigravityDialect, antigravityRuntime } from "@agent-harness/harnesses/HarnessAcp";
+export { ANTIGRAVITY_DIALECT, AcpHarness, GROK_DIALECT, OPENCODE_DIALECT, antigravityDialect, antigravityRuntime } from "@agent-harness/harnesses/HarnessAcp";
 export type { AcpDialect, AcpHarnessOptions, AntigravityRuntime } from "@agent-harness/harnesses/HarnessAcp";
 export { HarnessProbe } from "@agent-harness/harnesses/HarnessAvailability";
 export type { HarnessProbeOptions } from "@agent-harness/harnesses/HarnessAvailability";

@@ -1,5 +1,5 @@
 import { AiErrorCode, HarnessAvailability, HarnessId, TerminalShellKind, TerminalStatus, TerminalWaitReason, TerminalWaitUntil, type AiCaller } from "@agent-harness/core";
-import { antigravityRuntime, claudeCliRuntime, codexRuntime, discoverAntigravityModels, discoverClaudeModels, discoverCodexModels } from "@agent-harness/harnesses";
+import { antigravityRuntime, claudeCliRuntime, codexRuntime, discoverAntigravityModels, discoverClaudeModels, discoverCodexModels, discoverOpenCodeModels, cliRuntime, CliName } from "@agent-harness/harnesses";
 import { AvailabilityEventKind, HARNESS_DESCRIPTORS, HarnessModelCache, HarnessProbe, UNPROBED, availabilityFlags, descriptorOf, type HarnessAvailabilityState, type HarnessDescriptor, type HarnessModelDiscover, type HarnessModelList } from "@agent-harness/harnesses";
 
 import { processWindowsEnvironment } from "@agent-harness/agent";
@@ -52,6 +52,7 @@ function installArgvOf(descriptor: HarnessDescriptor, state: HarnessAvailability
 function terminalRuntimeEnv(id: HarnessId): Readonly<Record<string, string>> | undefined {
   switch (id) {
     case HarnessId.Codex: return codexRuntime().env;
+    case HarnessId.OpenCode: return cliRuntime(CliName.OpenCode).env;
     case HarnessId.Antigravity: return antigravityRuntime().env;
     case HarnessId.ClaudeCode: {
       const key = Object.keys(processWindowsEnvironment()).find((name) => name.toLowerCase() === "path") ?? "PATH";
@@ -183,6 +184,7 @@ export class HarnessesState {
                 ? discoverCodexModels()
                 : id === HarnessId.Antigravity
                   ? discoverAntigravityModels()
+                  : id === HarnessId.OpenCode ? discoverOpenCodeModels()
                   : id === HarnessId.ClaudeCode ? discoverClaudeModels() : Promise.resolve(null)
           : undefined),
     );

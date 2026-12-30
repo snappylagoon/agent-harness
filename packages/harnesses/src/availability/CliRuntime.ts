@@ -32,6 +32,7 @@ const specOf = (name: CliName): CliSpec => {
     case CliName.Codex: return { ...fromDescriptor(HarnessId.Codex), env: [...LOGIN_CACHE, "CODEX_HOME"], homeDirs: [[".local", "bin"]], profile: { name: "CODEX_HOME", dir: ".codex" } };
     case CliName.Grok: return { ...fromDescriptor(HarnessId.Grok), env: LOGIN_CACHE, homeDirs: [[".local", "bin"], [".grok", "bin"]] };
     case CliName.Antigravity: return { ...fromDescriptor(HarnessId.Antigravity), env: [...LOGIN_CACHE, "GEMINI_DIR", "ANTIGRAVITY_CLI_DIR"], homeDirs: [[".gemini", "bin"], [".local", "bin"]] };
+    case CliName.OpenCode: return { ...fromDescriptor(HarnessId.OpenCode), env: [...LOGIN_CACHE, "XDG_STATE_HOME", "XDG_CACHE_HOME", "OPENCODE_CONFIG", "OPENCODE_CONFIG_DIR"], homeDirs: [[".opencode", "bin"], [".local", "bin"]] };
     case CliName.Pi: return { executable: "pi", windowsNames: ["pi.cmd", "pi.exe"], env: [...LOGIN_CACHE, "PI_CODING_AGENT_DIR", "PI_CODING_AGENT_SESSION_DIR"], homeDirs: [[".local", "bin"]] };
   }
 };

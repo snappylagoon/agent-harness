@@ -5,6 +5,7 @@ export const HarnessId = {
   Codex: "codex",
   Grok: "grok",
   Antigravity: "antigravity",
+  OpenCode: "opencode",
 } as const;
 export type HarnessId = (typeof HarnessId)[keyof typeof HarnessId];
 
@@ -22,13 +23,14 @@ export const HARNESS_STEER_MODES: Readonly<Record<HarnessId | typeof HARNESS_NAM
   [HarnessId.Codex]: SteerMode.Inject,
   [HarnessId.Grok]: SteerMode.Restart,
   [HarnessId.Antigravity]: SteerMode.Restart,
+  [HarnessId.OpenCode]: SteerMode.Restart,
   [PI_HARNESS_ID]: SteerMode.NextTurn,
 };
 
 /** Codex app-server enforces this text limit independently of the model token window. */
 export const CODEX_INPUT_CHARACTERS = 1_048_576;
 
-export const HARNESS_IDS = [HarnessId.ClaudeCode, HarnessId.Codex, HarnessId.Grok, HarnessId.Antigravity] as const;
+export const HARNESS_IDS = [HarnessId.ClaudeCode, HarnessId.Codex, HarnessId.Grok, HarnessId.Antigravity, HarnessId.OpenCode] as const;
 
 export const HarnessAvailability = {
   Missing: "missing",

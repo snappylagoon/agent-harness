@@ -63,6 +63,7 @@ export function harnessModels(id: HarnessId, state: HarnessAvailabilityState, di
     return { ...base, source: descriptorOf(id).modelDiscovery.source, models: discovered.map(viewOf) };
   }
   if (id === HarnessId.ClaudeCode) return { ...base, source: HarnessModelSource.ClaudeCli, models: [] };
+  if (id === HarnessId.OpenCode) return { ...base, source: HarnessModelSource.Acp, models: [] };
   return { ...base, source: HarnessModelSource.Descriptor, models: descriptorOf(id).models.map(viewOf) };
 }
 

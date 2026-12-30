@@ -24,6 +24,7 @@ describe("one runtime for every CLI, with no PATH", () => {
     { cli: CliName.Grok, parts: [".grok", "bin"], file: "grok.exe" },
     { cli: CliName.Antigravity, parts: [".gemini", "bin"], file: "agy.exe" },
     { cli: CliName.Pi, parts: [".local", "bin"], file: "pi.exe" },
+    { cli: CliName.OpenCode, parts: [".opencode", "bin"], file: "opencode.exe" },
   ])("$cli is found in its installer's folder (Windows)", ({ cli, parts, file }) => {
     const root = home();
     put(join(root, ...parts), file);

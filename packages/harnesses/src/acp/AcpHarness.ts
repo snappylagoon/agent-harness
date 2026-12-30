@@ -67,6 +67,7 @@ import {
 } from "./AcpSignals";
 import { canCancel } from "./AcpSession";
 import type { AcpDialect } from "./Dialect";
+import { assertOpenCodeOptions, selectOpenCodeOptions } from "./OpenCodeSelection";
 import { documentedHarnessModelLimits } from "../availability/KnownModelLimits";
 
 export type AcpHarnessOptions = {
@@ -151,6 +152,23 @@ export class AcpHarness extends AiSignalHarness {
 
   async textSettings(model: string, values: Readonly<Record<string, unknown>>) {
     if (this.config.nativeModel !== true) return null;
+    if (this.config.dialect.harness === HarnessId.OpenCode) {
+      this.selectedModel = null;
+      this.selectedThoughtLevel = null;
+      if (typeof model !== "string" || model === "" || model.includes(":")) {
+        return aiCallError({ kind: AiCallErrorKind.Request, code: AiErrorCode.InvalidRequest, message: "OpenCode requires an exact native model id", retryable: false });
+      }
+      const unsupported = Object.keys(values).filter(key => key !== "reasoning" && values[key] !== undefined);
+      if (unsupported.length > 0) {
+        return aiCallError({ kind: AiCallErrorKind.Request, code: AiErrorCode.InvalidRequest, message: "OpenCode ACP does not support turn options: " + unsupported.join(", "), retryable: false });
+      }
+      const parsed = AiResolvedTextSettingsSchema.safeParse({ maxOutputTokens: 8192, reasoning: "low", ...values, modelId: model });
+      if (!parsed.success) return aiCallError({ kind: AiCallErrorKind.Request, code: AiErrorCode.InvalidRequest, message: "Invalid OpenCode turn settings", retryable: false });
+      this.selectedModel = model;
+      // ACP validates this exact native variant after selecting the model; no effort rounding.
+      this.selectedThoughtLevel = parsed.data.reasoning ?? "low";
+      return parsed.data;
+    }
     const chosen = typeof model === "string" && model !== "" && !model.includes(":") ? model : this.config.model ?? null;
     this.selectedModel = chosen;
     this.selectedThoughtLevel = null;
@@ -266,11 +284,28 @@ export class AcpHarness extends AiSignalHarness {
         await client.setMode(antigravityPermissions.modeId);
       }
       const model = this.selectedModel;
-      const limits = model !== null && model !== "" && await client.setConfigOption("model", model)
-        ? documentedHarnessModelLimits(model)
-        : undefined;
-      if (this.selectedThoughtLevel !== null && this.selectedThoughtLevel !== "") {
-        await client.setConfigOption("thought_level", this.selectedThoughtLevel);
+      let limits;
+      if (dialect.harness === HarnessId.OpenCode) {
+        try {
+          if (model === null || model === "" || model.includes(":")) throw new Error("OpenCode requires an exact native model id before dispatch");
+          if (context.settings.modelId !== model) throw new Error("OpenCode selected model differs from the turn model");
+          await selectOpenCodeOptions(client, model, this.selectedThoughtLevel);
+          limits = documentedHarnessModelLimits(model);
+        } catch (error) {
+          if (step.cancellation.requested !== null) {
+            yield aiHarnessEnd(AiTurnOutcome.Canceled, { reason: step.cancellation.requested });
+            return;
+          }
+          yield failedEnd(AiErrorCode.InvalidRequest, error instanceof Error ? error.message : "OpenCode selection failed");
+          return;
+        }
+      } else {
+        limits = model !== null && model !== "" && await client.setConfigOption("model", model)
+          ? documentedHarnessModelLimits(model)
+          : undefined;
+        if (this.selectedThoughtLevel !== null && this.selectedThoughtLevel !== "") {
+          await client.setConfigOption("thought_level", this.selectedThoughtLevel);
+        }
       }
       const supportsImages = opened.agent.agentCapabilities?.promptCapabilities?.image === true;
       const requestedReplay = typeof options?.replayHistory === "boolean" ? options.replayHistory : replayHistoryOf(context.settings.operations);
@@ -332,6 +367,16 @@ export class AcpHarness extends AiSignalHarness {
             claim = null;
             yield aiHarnessEnd(AiTurnOutcome.Canceled, { reason: step.cancellation.requested });
             return;
+          }
+          if (dialect.harness === HarnessId.OpenCode) {
+            try {
+              assertOpenCodeOptions(active, model!, this.selectedThoughtLevel ?? "low");
+            } catch (error) {
+              await claim?.settle({ kind: SteerSentKind.Unused });
+              claim = null;
+              yield failedEnd(AiErrorCode.InvalidRequest, error instanceof Error ? error.message : "OpenCode selection changed");
+              return;
+            }
           }
           cancelledTurn = null;
           attemptMessageIds = new Set<string>();

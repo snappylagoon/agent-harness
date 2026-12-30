@@ -10,10 +10,11 @@ const summary = (stored: string | null) => harnessChoices(wires, stored).map((c)
 
 describe("harnessChoices", () => {
   const usable = [["", false, null], ["claude_code", false, null]];
-  const blocked = (disabled: (id: string) => boolean) => [["codex", disabled("codex"), "Sign"], ["grok", disabled("grok"), "Install"], ["antigravity", disabled("antigravity"), "Install"]];
+  const blocked = (disabled: (id: string) => boolean) => [["codex", disabled("codex"), "Sign"], ["grok", disabled("grok"), "Install"], ["antigravity", disabled("antigravity"), "Install"], ["opencode", disabled("opencode"), "Install"]];
   test.each([
     ["nothing stored: only a ready harness is selectable", null, [...usable, ...blocked(() => true)]],
     ["a stored signed out harness stays selectable", "codex", [...usable, ...blocked((id) => id !== "codex")]],
+    ["a stored missing OpenCode stays selectable", "opencode", [...usable, ...blocked((id) => id !== "opencode")]],
     ["a stored harness the host does not list is kept", "pi", [...usable, ...blocked(() => true), ["pi", false, null]]],
   ])("%s", (_name, stored, expected) => {
     expect(summary(stored)).toEqual(expected as never);

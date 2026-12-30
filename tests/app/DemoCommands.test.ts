@@ -33,6 +33,7 @@ describe("the demo lists", () => {
     const { client, sessionId } = await setup();
     const { items } = await client.commands.list({ sessionId });
     expect(items.find((item) => item.name === "delegates")).toMatchObject({ kind: "client", clientAction: "open_delegates" });
+    expect(items.find((item) => item.name === "subagents")).toMatchObject({ kind: "client", clientAction: "open_delegates" });
     expect(items.find((item) => item.name === "agents")).toBeUndefined();
     expect(items.find((item) => item.name === "agent")).toBeUndefined();
   });

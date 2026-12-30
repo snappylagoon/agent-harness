@@ -925,7 +925,7 @@ export function Composer({ sessionId, projectId = null, timelineId = null, conte
           <div className={FOOTER_END}>
             {queue.total > 0 && (
               <InputGroupButton type="button" aria-haspopup="dialog" aria-expanded={queueExpanded} onClick={() => setQueueExpanded(open => !open)}>
-                Queue ({queue.total})
+                {engine.t("app.composer.queueCount", { count: queue.total })}
               </InputGroupButton>
             )}
             {sessionId === null ? null : <ContextMeter sessionId={sessionId} timelineId={timelineId} window={contextWindow} route={contextRoute} open={popup.kind === PopupKind.Meter} onOpenChange={meterOpen} />}

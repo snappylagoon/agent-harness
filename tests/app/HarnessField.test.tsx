@@ -29,16 +29,17 @@ const note = () => document.querySelector("[data-slot=harness-note]")?.textConte
 const popupOptions = async () => {
   if (trigger().getAttribute("aria-expanded") !== "true") pressTab(trigger());
   const popup = await within(document.body).findByRole("listbox");
-  await waitFor(() => expect(within(popup).getAllByRole("option").length).toBe(5));
+  await waitFor(() => expect(within(popup).getAllByRole("option").length).toBe(6));
   return within(popup).getAllByRole("option");
 };
 
 describe("HarnessField", () => {
-  test("lists the default and the four harnesses, and only the ready one is enabled", async () => {
+  test("lists the default and the five harnesses, and only the ready one is enabled", async () => {
     world(null);
     const options = await popupOptions();
     expect(options[0]!.textContent).toBe("agha (default)");
-    expect(options.map((o) => o.getAttribute("aria-disabled") === "true")).toEqual([false, false, true, true, true]);
+    expect(options.map((o) => o.getAttribute("aria-disabled") === "true")).toEqual([false, false, true, true, true, true]);
+    expect(options[5]!.textContent).toBe("OpenCode (Not installed)");
   });
 
   test("choosing a ready harness reports it, and the default reports null", async () => {

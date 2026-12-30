@@ -15,6 +15,7 @@
   { "id": "app.composer.saveEdit", "message": "Save edit", "comment": "Composer action accessible name." },
   { "id": "app.composer.queueTip", "message": "Queue (Enter)", "comment": "Composer action tooltip." },
   { "id": "app.composer.queue", "message": "Queue message", "comment": "Composer action accessible name." },
+  { "id": "app.composer.queueCount", "message": "Queue ({count, number})", "comment": "Composer button that toggles the queue; count is the total number of pending messages and internal updates." },
   { "id": "app.composer.cancelSend", "message": "Cancel send", "comment": "Composer cancel send text and accessible name." },
   { "id": "app.composer.sendTip", "message": "Send (Enter)", "comment": "Composer action tooltip." },
   { "id": "app.composer.send", "message": "Send", "comment": "Composer action accessible name." },

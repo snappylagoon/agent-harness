@@ -119,7 +119,7 @@ describe("the client calls a chat binding through the chat shape", () => {
     const first = new SharedAiBinding({ provider: createReplayProvider("p", events), attempts: 1,
       nextId: () => "fallback-fixture", nowSeconds: () => 0, onUsage: value => observed.push(value),
     });
-    const second = new Chat(() => stream ? [{ chunk: chunk({ content: "second" }, ChatFinishReason.Stop) }] : answer("second"));
+    const second = new Chat(() => stream ? [{ chunk: chunk({ content: "second" }, ChatFinishReason.Stop, { prompt_tokens: 3, completion_tokens: 2, total_tokens: 5 }) }] : answer("second"));
     const client = new AiClient(catalogue(), provider => provider.id === "cloud-a" ? first : second, { clock: new ManualClock() });
     const result = await client.text("sonnet", "hi", { ...ASK, stream });
     expect(second.requests).toHaveLength(mode === "before output" ? 1 : 0);

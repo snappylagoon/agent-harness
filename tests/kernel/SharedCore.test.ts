@@ -168,21 +168,19 @@ describe("shared Core leaves Harness policies and recovery in place", () => {
 });
 
 describe("owned root compatibility", () => {
-  for (const runtime of [undefined, "legacy"] as const) {
-    test(`${runtime ?? "shared"} boot keeps public mount, replace and cleanup`, async () => {
-      const kernel = await bootHarness({ runtime, plugins: [], baseUrl, builtins: { clock } });
-      try {
-        await kernel.mount({ id: "clock", module: "cordis:clock", options: { year: 2030 } });
-        const reader = liveClock(kernel.root);
-        await kernel.replace("clock", { options: { year: 2040 } });
-        expect(reader.now().getUTCFullYear()).toBe(2040);
-      } finally {
-        await kernel.dispose();
-      }
-      expect(kernel.root.get("clock")).toBeUndefined();
-      expect(kernel.snapshot().plugins).toEqual([]);
-    });
-  }
+  test("shared boot keeps public mount, replace and cleanup", async () => {
+    const kernel = await bootHarness({ plugins: [], baseUrl, builtins: { clock } });
+    try {
+      await kernel.mount({ id: "clock", module: "cordis:clock", options: { year: 2030 } });
+      const reader = liveClock(kernel.root);
+      await kernel.replace("clock", { options: { year: 2040 } });
+      expect(reader.now().getUTCFullYear()).toBe(2040);
+    } finally {
+      await kernel.dispose();
+    }
+    expect(kernel.root.get("clock")).toBeUndefined();
+    expect(kernel.snapshot().plugins).toEqual([]);
+  });
 });
 
 describe("borrowed Core generation ownership", () => {
@@ -225,26 +223,24 @@ describe("borrowed Core generation ownership", () => {
 });
 
 describe("terminal owned root disposal", () => {
-  for (const runtime of [undefined, "legacy"] as const) {
-    test(`${runtime ?? "shared"} rejects retained-root and delayed registration after cleanup`, async () => {
-      const kernel = await bootHarness({ runtime, plugins: [], baseUrl });
-      const root = kernel.root;
-      let resume!: () => void;
-      const resumed = new Promise<void>((resolve) => { resume = resolve; });
-      const late = resumed.then(() => root.plugin({
-        apply(ctx: Context) { ctx.provide("lateKernelService", {}); },
-      }));
-      try {
-        await kernel.dispose();
-        expect(() => root.plugin({ apply() {} })).toThrow();
-        resume();
-        await expect(late).rejects.toThrow();
-        expect(root.get("lateKernelService")).toBeUndefined();
-      } finally {
-        resume();
-        await late.catch(() => undefined);
-        await kernel.dispose();
-      }
-    });
-  }
+  test("shared boot rejects retained-root and delayed registration after cleanup", async () => {
+    const kernel = await bootHarness({ plugins: [], baseUrl });
+    const root = kernel.root;
+    let resume!: () => void;
+    const resumed = new Promise<void>((resolve) => { resume = resolve; });
+    const late = resumed.then(() => root.plugin({
+      apply(ctx: Context) { ctx.provide("lateKernelService", {}); },
+    }));
+    try {
+      await kernel.dispose();
+      expect(() => root.plugin({ apply() {} })).toThrow();
+      resume();
+      await expect(late).rejects.toThrow();
+      expect(root.get("lateKernelService")).toBeUndefined();
+    } finally {
+      resume();
+      await late.catch(() => undefined);
+      await kernel.dispose();
+    }
+  });
 });

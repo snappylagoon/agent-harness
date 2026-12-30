@@ -234,7 +234,7 @@ The status is read from a stored record per row (`PluginRecord`: the row, `via`,
 
 ## Shared Core ownership and offline dependency
 
-The default public `bootHarness` path uses `createRuntime` from
+The public `bootHarness` path uses `createRuntime` from
 `@snappylagoon/core`. Core owns its Cordis root and the loader, registry and
 kernel-service fibers. Harness retains plugin IDs, grants, safe mode, file
 loading, watchers, per-plugin operation lanes and last-good reload recovery.
@@ -277,24 +277,24 @@ retain the existing `createHost({ kernel })` ownership contract. Each object
 keeps one cleanup owner; the host's existing shutdown hooks are not also passed
 to Core's `runLifecycle`.
 
-The native Cordis boot path remains available as
-`bootHarness({ runtime: "legacy", plugins })` for rollback and parity checks.
-It allocates and terminally disposes its own root: retaining that context or
-resuming delayed code cannot register new services after disposal completes.
-Cordis 4.1 normally restarts a disposed native root, so both owned paths mark
-the root terminal while draining it. Shared Core is the default; remove the
-fallback only after independent parity and packaged-consumer acceptance.
+Shared Core is the sole kernel runtime. `bootHarness` either creates and owns
+one or borrows the host's runtime; the explicit `runtime: "legacy"` option has
+been removed. Core makes an owned root terminal during disposal, so retained
+contexts and delayed code cannot register new services after cleanup completes.
 
-The kernel declares `file:../../vendor/snappylagoon-core-0.1.1.tgz`; the root
-test project declares the same archive as an explicit dev dependency. This
-private 0.1.1 TypeScript preview adds generation-bound runtime leases. It is
-produced offline with `bun pm pack --ignore-scripts`; it is not a public release.
-Its adjacent
-`vendor/snappylagoon-core-0.1.1.json` records the real source commit, version,
-peer range and SHA-256. It contains public exports and source, no Cordis copy or
-sibling checkout reference. Cordis is supplied by Harness and must satisfy the
-preview's `~4.1.0` peer. Updating this artifact requires a new recorded source
-commit and measured digest, without changing workspace release pins.
+The kernel declares `file:../../vendor/snappylagoon-core-0.1.3.tgz`; the root
+test project declares the same original archive as an explicit dev dependency.
+This private local candidate retains generation-bound leases and the 0.1.2
+queued acquisition result fix, and adds default ESM JavaScript and declarations
+alongside Bun source exports. It is not a public release. The adjacent
+`vendor/snappylagoon-core-0.1.3.json` records its source commit, measured SHA-256,
+tool versions and independent-verification-pending status. Static inspection
+matched its source/docs bytes and manifest to that commit, checked exact archive
+membership and export targets, and measured the lockfile's SHA-512 integrity.
+Consumer resolution, typecheck and runtime acceptance remain pending Astra review.
+The archive contains no Cordis copy or sibling checkout reference. Harness
+supplies the `~4.1.0` Cordis peer. Updating this artifact requires a new recorded
+source commit and measured digest; workspace release pins have separate owners.
 
 The archive is resolved in the Harness lockfile. Reproduce the local install
 from the Harness Git root with

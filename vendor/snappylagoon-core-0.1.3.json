@@ -1,0 +1,18 @@
+{
+  "name": "@snappylagoon/core",
+  "version": "0.1.3",
+  "sourceCommit": "f28c55d5bad2a04d99a2813c817ab1f2220e7a32",
+  "archive": "snappylagoon-core-0.1.3.tgz",
+  "sha256": "6af66f5ad80b05d4b557b0ce5a49c576eab989600074c8d3906f41813a46ec9f",
+  "preview": {
+    "version": "0.1.2",
+    "sourceCommit": "a438134e289f36c1e20ceb57ded3e01bb1cf8e64"
+  },
+  "buildCommand": "<installed native TypeScript tsc executable> -p <committed snapshot>/tsconfig.build.json",
+  "packCommand": "bun --no-install --no-env-file pm pack --ignore-scripts --filename <archive>",
+  "tools": {
+    "bun": "1.4.5",
+    "typescript": "7.0.2"
+  },
+  "status": "local candidate; independent verification pending; registry publication blocked"
+}

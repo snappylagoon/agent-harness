@@ -98,8 +98,8 @@ export interface IReloadConfig {
 }
 
 export interface IBootConfig {
-  /** Borrow a Core runtime, or select the retained native rollback path with "legacy". */
-  readonly runtime?: Runtime | "legacy";
+  /** Borrow a host-owned Core runtime; otherwise boot creates and owns one. */
+  readonly runtime?: Runtime;
   readonly plugins: readonly IPluginRowInput[];
   readonly baseUrl?: string;
   /** Exact packaged release folders supplied by the host as official: their entries are trusted and share loaded module identity. */

@@ -12,6 +12,7 @@ pub enum Stage {
     ConnectRequested, ConnectTrustRefused, RegistrationRequested, ConnectRegistrationRefused,
     OwnerLease, ControllerStart, NormalKeyPending, OuterFirstFrame,
     AttestationWindowUnavailable, AttestationOriginRefused, AttestationEnvironmentRefused, AttestationViewRefused, AttestationDispatchRefused,
+    OuterLaunch, OuterDeadlineStarted, OuterArmMalformed, OuterArmBindingRefused,
 }
 impl Stage {
     fn code(self) -> &'static str {
@@ -32,6 +33,8 @@ impl Stage {
             Self::AttestationWindowUnavailable => "attestation_window_unavailable", Self::AttestationOriginRefused => "attestation_origin_refused",
             Self::AttestationEnvironmentRefused => "attestation_environment_refused", Self::AttestationViewRefused => "attestation_view_refused",
             Self::AttestationDispatchRefused => "attestation_dispatch_refused",
+            Self::OuterLaunch => "outer_launch", Self::OuterDeadlineStarted => "outer_deadline_started",
+            Self::OuterArmMalformed => "outer_arm_malformed", Self::OuterArmBindingRefused => "outer_arm_binding_refused",
         }
     }
 }
@@ -59,7 +62,7 @@ mod tests {
         assert_eq!(workers.into_iter().map(|worker| worker.join().unwrap() as usize).sum::<usize>(), 1);
         assert!(claim(&seen, Stage::ProfileVerified));
         assert!(!claim(&seen, Stage::ProfileVerified));
-        for stage in [Stage::ConnectRequested, Stage::NormalKeyPending, Stage::OuterFirstFrame, Stage::AttestationDispatchRefused] {
+        for stage in [Stage::ConnectRequested, Stage::NormalKeyPending, Stage::OuterFirstFrame, Stage::AttestationDispatchRefused, Stage::OuterLaunch, Stage::OuterArmMalformed, Stage::OuterArmBindingRefused] {
             assert!(claim(&seen, stage));
             assert!(!claim(&seen, stage));
         }

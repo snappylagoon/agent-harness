@@ -73,9 +73,12 @@ fn run()->std::io::Result<()> {
         if std::env::var_os(startup_diagnostics::ENABLE_ENV).as_deref()==Some(std::ffi::OsStr::new("1")){command.env(startup_diagnostics::ENABLE_ENV,"1");}
         for name in ["APPDATA","LOCALAPPDATA","TEMP","TMP"]{if let Some(value)=std::env::var_os(name){command.env(name,value);}}command
     }
+    startup_diagnostics::record(startup_diagnostics::Stage::OuterLaunch);
     if std::env::args_os().count()!=1{return Err(refused())}
     stage(StartupStage::Installation);
-    let deadline=Instant::now()+Duration::from_secs(30);let own=self_identity()?;
+    let deadline=Instant::now()+Duration::from_secs(30);
+    startup_diagnostics::record(startup_diagnostics::Stage::OuterDeadlineStarted);
+    let own=self_identity()?;
     let executable=std::env::current_exe()?.canonicalize()?;let root=executable.parent().ok_or_else(refused)?;
     if executable.file_name()!=Some(std::ffi::OsStr::new("normal-outer.exe"))||root.parent().and_then(Path::file_name)!=Some(std::ffi::OsStr::new("managed")){return Err(refused())}
     let _root_pins=pin_path(root)?;
@@ -139,7 +142,8 @@ fn run()->std::io::Result<()> {
     let p:Vec<_>=frame.trim_end_matches('\n').split(' ').collect();
     startup_diagnostics::record(startup_diagnostics::Stage::OuterFirstFrame);
     stage(StartupStage::Arm);
-    if p.len()!=12||p[0]!="NORMAL_ARM1"||p[10]!=nonce||p[11]!=closure.manifest.digest||p[9]!=data_id||!desktop_client.is_running(){return Err(refused())}
+    if p.len()!=12||p[0]!="NORMAL_ARM1"{startup_diagnostics::record(startup_diagnostics::Stage::OuterArmMalformed);return Err(refused())}
+    if p[10]!=nonce||p[11]!=closure.manifest.digest||p[9]!=data_id||!desktop_client.is_running(){startup_diagnostics::record(startup_diagnostics::Stage::OuterArmBindingRefused);return Err(refused())}
     let owner=ProcessIdentity{pid:u32::try_from(positive(p[2])?).map_err(|_|refused())?,created_at:positive(p[3])?};let owner_client=DesktopClient::open(&owner)?;
     if !owner_client.same_image(&publisher_client)||!owner_client.is_running(){return Err(refused())}
     let(sg,dg)=(positive(p[4])?,positive(p[5])?);if sg>9007199254740991||dg>9007199254740991{return Err(refused())}

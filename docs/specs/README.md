@@ -6,6 +6,8 @@ Plans, decision records, investigations and reports: what was decided, found or 
 
 | Spec | Status |
 |---|---|
+| [Database lease guidance](reports/2026-12-30-lease-instruction-benchmark.md) | Offline comparison of hook behavior with a shared or nested unit |
+| [Reminder note rendering](reports/2026-12-30-note-rendering-benchmark.md) | Offline comparison of five YAML fixtures and seven boundary cases |
 | [One native session per Agent Harness session and harness](2026-12-29-native-harness-sessions.md) | Implemented 2026-12-29: DB mapping and compare-and-set coverage per tenant/session/timeline/harness; app-private native state; resume per target harness and compact only missed context on a harness switch |
 | [External harness context: memories and skills only](2026-12-29-external-harness-context.md) | Implemented 2026-12-29. An external harness gets instructions, inline skills, recalled memory, notes and the catalogue-picked skill suggestions, with no history replay or replay compaction (behind `compaction.context.options.replay_history`, default off); a skill's tools load only when the skill is loaded |
 | [Turn cost breakdown](2026-12-28-turn-cost-breakdown.md) | Built 2026-12-28 (how it works: [PRICING.md](../PRICING.md#a-turns-total)): every turn's total includes compaction, turn summaries, memory and embeddings, by category; not run with a real provider |

@@ -395,13 +395,15 @@ remain separate from project metadata rights.
 
 `project_rename_receipts` keys bind tenant, project, caller ID, caller kind and
 operation ID. SHA-256 fingerprints include the original name (before trimming)
-and expected revision as well as that scope and operation kind. The retry window
-is seven days, using the unit clock. Expired keys remain recorded and rejected;
-successful project rename activity compacts expired names/fingerprints into key
-tombstones in the same savepoint. This is lazy compaction, not a timed purge:
-inactive projects retain stored payloads until that activity or project deletion.
-Project deletion removes all its receipt rows and tombstones in the same unit;
-rollback restores them. It does not erase durable bus events, which retain their
+and expected revision as well as that scope and operation kind. The existing
+rename slice rejects keys outside its seven-day retry window, using the unit
+clock; this cleanup does not alter that retry behavior. A separate receipt
+retention policy has not been agreed. Receipts stay intact while the project
+exists: no timed purge, lazy compaction or payload redaction is introduced.
+Any future retention change must preserve the agreed retry/replay guarantees
+rather than silently resetting operation identity or changing saved results.
+Project deletion removes all its receipt rows in the same unit; rollback restores
+them. It does not erase durable bus events, which retain their
 existing bus replay/retention policy. The client operation ID stays in its private
 receipt key and is never included in the project-viewer event payload. Receipts
 contain no project filesystem path and are provisional until outer commit. The
@@ -423,6 +425,6 @@ races, prior-schema upgrades, provider lock failures and crash/reopen recovery.
 This service slice does not add a protocol, HTTP, SDK or UI route, or alter the
 legacy `update` method. Host transport admission and receipt envelopes are the
 next integration step. Shared reusable data/file package placement, scoped
-ordered replay/snapshot cursors, other record commands, file recovery and a
-broader retention/cleanup policies remain Wave 11A work. No shared-data package dependency
+ordered replay/snapshot cursors, other record commands, file recovery and
+receipt/file retention policies remain Wave 11A work. No shared-data package dependency
 is needed for this Harness-owned rename path.

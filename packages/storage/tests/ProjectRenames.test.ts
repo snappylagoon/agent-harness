@@ -233,27 +233,27 @@ for (const driver of ["libsql", "sqlite"]) describe(`${driver} transactional pro
     await expect(service(uow).rename(owner, project.id, input)).rejects.toMatchObject({ code: AiErrorCode.ProjectNotFound });
   }));
 
-  test("successful activity compacts expired payloads without permitting old key reuse", async () => scenario(async ({ uow, clock, project, input }) => {
+  test("later activity retains original receipts without changing existing key expiry behavior", async () => scenario(async ({ uow, clock, project, input }) => {
     const first = await service(uow).rename(owner, project.id, input);
     await uow.commit();
+    const key = { tenant: project.tenant, projectId: project.id, operationId: input.operationId };
+    const original = await unitOf(uow).one(ProjectRenameReceiptEntity, key);
+    expect(original).not.toBeNull();
     clock.advance(PROJECT_RENAME_RETRY_MS / 1_000 + 1);
     await service(uow).rename(owner, project.id, { ...input, operationId: "fresh-after-expiry", expectedUpdatedAt: first.updatedAt, name: "New name" });
     await uow.commit();
-    const tombstone = await unitOf(uow).one<{ name: string; fingerprint: string; eventId: string }>(ProjectRenameReceiptEntity,
-      { tenant: project.tenant, projectId: project.id, operationId: input.operationId });
-    expect(tombstone).toMatchObject({ name: "", fingerprint: "", eventId: first.eventId });
+    expect(await unitOf(uow).one(ProjectRenameReceiptEntity, key)).toEqual(original);
     await expect(service(uow).rename(owner, project.id, input)).rejects.toMatchObject({ code: AiErrorCode.ProjectConflict });
     expect(await new MikroEventLog(unitOf(uow)).get(first.eventId)).not.toBeNull();
   }));
 
-  test("failed publication rolls back receipt compaction and keeps the durable prior event", async () => scenario(async ({ uow, clock, project, input }) => {
+  test("failed publication preserves the original receipt and durable prior event", async () => scenario(async ({ uow, project, input }) => {
     const first = await service(uow).rename(owner, project.id, input);
     await uow.commit();
-    clock.advance(PROJECT_RENAME_RETRY_MS / 1_000 + 1);
     const fault = spyOn(MikroEventLog.prototype, "append").mockRejectedValue(Error("publication fault"));
     try {
       await expect(service(uow).rename(owner, project.id, {
-        ...input, operationId: "failed-after-expiry", expectedUpdatedAt: first.updatedAt, name: "Never committed",
+        ...input, operationId: "failed-later-publication", expectedUpdatedAt: first.updatedAt, name: "Never committed",
       })).rejects.toThrow("publication fault");
     } finally { fault.mockRestore(); }
     await uow.commit();

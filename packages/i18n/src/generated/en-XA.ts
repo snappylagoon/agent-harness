@@ -364,6 +364,14 @@ export const messages: Messages = {
   "app.composer.queue": [
     "Qüüëëüüëë mëëssáágëë"
   ],
+  "app.composer.queueCount": [
+    "Qüüëëüüëë (",
+    [
+      "count",
+      "number"
+    ],
+    ")"
+  ],
   "app.composer.queueHint": [
     "ËËntëër tôô qüüëëüüëë, Ctrl+ËËntëër tôô stëëëër"
   ],

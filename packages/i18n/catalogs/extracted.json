@@ -383,6 +383,10 @@
     "message": "Queue message",
     "comment": "Composer action accessible name."
   },
+  "app.composer.queueCount": {
+    "message": "Queue ({count, number})",
+    "comment": "Composer button that toggles the queue; count is the total number of pending messages and internal updates."
+  },
   "app.composer.queueHint": {
     "message": "Enter to queue, Ctrl+Enter to steer",
     "comment": "Running turn placeholder."

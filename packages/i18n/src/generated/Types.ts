@@ -96,6 +96,7 @@ export interface MessageValues {
   "app.composer.pastedTextSize": { "size": string | number };
   "app.composer.prompts": {  };
   "app.composer.queue": {  };
+  "app.composer.queueCount": { "count": number };
   "app.composer.queueHint": {  };
   "app.composer.queueTip": {  };
   "app.composer.queuedAttachments": {  };

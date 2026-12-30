@@ -364,6 +364,14 @@ export const messages: Messages = {
   "app.composer.queue": [
     "Queue message"
   ],
+  "app.composer.queueCount": [
+    "Queue (",
+    [
+      "count",
+      "number"
+    ],
+    ")"
+  ],
   "app.composer.queueHint": [
     "Enter to queue, Ctrl+Enter to steer"
   ],

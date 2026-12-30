@@ -10,6 +10,7 @@ import { openPane } from "@agent-harness/app/features/layout/Layout";
 import { resetLayouts, updateLayout } from "@agent-harness/app/features/layout/LayoutStore";
 import { paneKindsAvailable } from "@agent-harness/app/features/layout/PaneHost";
 import { resetFlags, setFlag } from "@agent-harness/app/features/settings/Flags";
+import { resetPluginState } from "@agent-harness/app/lib/PluginState";
 import { decodeBase64 } from "@agent-harness/app/features/terminal/Base64";
 import { TerminalCommand } from "@agent-harness/app/features/terminal/Constants";
 import { setTermFactory } from "@agent-harness/app/features/terminal/Xterm";
@@ -83,7 +84,7 @@ const terminalPane = (view: ReturnType<typeof render>): HTMLElement | null => vi
 
 beforeEach(() => {
   window.location.hash = "";
-  window.localStorage.clear();
+  resetPluginState();
   resetLayouts();
   setFlag("dockEnabled", true);
 });
@@ -91,7 +92,7 @@ afterEach(() => {
   cleanup();
   setTermFactory();
   resetFlags();
-  window.localStorage.clear();
+  resetPluginState();
   resetLayouts();
   resetSessionFeeds();
 });

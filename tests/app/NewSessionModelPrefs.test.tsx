@@ -179,7 +179,16 @@ describe("new session model persistence and Settings > Sessions UI", () => {
     expect(picker.disabled).toBe(true);
 
     fireEvent.click(toggle);
-    await waitFor(() => expect(toggle.getAttribute("aria-checked")).toBe("true"));
+    await waitFor(() => {
+      const liveSection = settings.queryByRole("region", { name: "New sessions" });
+      const liveToggle = liveSection === null ? null : within(liveSection).queryByRole("switch", { name: "Use default model on new sessions" });
+      expect(toggle.getAttribute("aria-checked"), JSON.stringify({
+        connected: toggle.isConnected,
+        liveChecked: liveToggle?.getAttribute("aria-checked") ?? null,
+        persistedUseDefaultModel: readNewSessionModelPrefs().useDefaultModel,
+        location: window.location.href,
+      })).toBe("true");
+    });
     expect(picker.disabled).toBe(false);
 
     fireEvent.click(picker);

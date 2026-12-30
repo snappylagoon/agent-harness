@@ -11,6 +11,7 @@ import { defaultLayout, openPane, terminalPaneId } from "@agent-harness/app/feat
 import type { LayoutDoc } from "@agent-harness/app/features/layout/Layout";
 import { resetLayouts } from "@agent-harness/app/features/layout/LayoutStore";
 import { resetFlags, setFlag } from "@agent-harness/app/features/settings/Flags";
+import { resetPluginState } from "@agent-harness/app/lib/PluginState";
 import { TERMINAL_OPEN_TOOL, TerminalCommand, TerminalWords } from "@agent-harness/app/features/terminal/Constants";
 import { openedTerminal } from "@agent-harness/app/features/terminal/OpenedTerminal";
 import { showTerminalInDoc } from "@agent-harness/app/features/terminal/OpenTerminal";
@@ -60,7 +61,7 @@ describe("showTerminalInDoc", () => {
 describe("the dock", () => {
   beforeEach(() => {
     window.location.hash = "";
-    window.localStorage.clear();
+    resetPluginState();
     resetLayouts();
     setFlag("dockEnabled", true);
     setTermFactory(async () => ({
@@ -82,7 +83,7 @@ describe("the dock", () => {
     cleanup();
     setTermFactory();
     resetFlags();
-    window.localStorage.clear();
+    resetPluginState();
     resetLayouts();
     resetSessionFeeds();
   });

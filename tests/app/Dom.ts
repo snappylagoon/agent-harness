@@ -23,6 +23,12 @@ export async function choosePopupOption(trigger: HTMLElement, name: string | Reg
 }
 
 export function render(ui: ReactNode, options?: RenderOptions) {
+  // Reused Happy DOM windows may have been reset to about:blank by an earlier file.
+  // Restore a usable base without navigating or discarding this test's route.
+  if (window.location.protocol === "about:") {
+    const { search, hash } = window.location;
+    (window as unknown as { happyDOM: { setURL(url: string): void } }).happyDOM.setURL(`http://localhost/${search}${hash}`);
+  }
   const Wrapper = options?.wrapper;
   return rtl.render(ui, { ...options, wrapper: ({ children }) => createElement(AppLocalization, { development: false, children: Wrapper ? createElement(Wrapper, null, children) : children }) });
 }

@@ -24,13 +24,16 @@ export function openAiUsage(usage: unknown): ChatUsage | undefined {
   if (typeof raw["prompt_tokens"] !== "number" || typeof raw["completion_tokens"] !== "number") {
     return undefined;
   }
-  const cached = openAiRecord(raw["prompt_tokens_details"])["cached_tokens"];
+  const details = openAiRecord(raw["prompt_tokens_details"]);
+  const cached = details["cached_tokens"];
+  const written = details["cache_write_tokens"];
   const reasoning = openAiRecord(raw["completion_tokens_details"])["reasoning_tokens"];
   const cost = raw["cost"];
   return normaliseUsage({
     inputTokens: raw["prompt_tokens"],
     outputTokens: raw["completion_tokens"],
     ...(typeof cached === "number" ? { cacheReadTokens: cached } : {}),
+    ...(typeof written === "number" ? { cacheWriteTokens: written } : {}),
     ...(typeof reasoning === "number" ? { reasoningTokens: reasoning } : {}),
     ...(typeof cost === "number" ? { cost } : {}),
     inputExcludesCache: false,

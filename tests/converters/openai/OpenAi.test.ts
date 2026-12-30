@@ -5,6 +5,8 @@ import { Disposition, Param } from "@agent-harness/core/converters/Policy";
 import { OpenAiFlavour, createOpenAiConverter, openAiErrorMap, openAiFinishReason, openAiUsage } from "@agent-harness/core/converters/openai";
 import type { OpenAiModelFacts } from "@agent-harness/core/converters/openai";
 
+import { usageFromChat } from "@agent-harness/core/converters/Usage";
+
 import { agreementProblems, dispositionFor } from "../Support";
 import { describeFixtures } from "../ollama/CaseRunner";
 
@@ -140,6 +142,16 @@ describe("usage and finish reasons", () => {
   test.each(rows)("%s", (_name, raw, total, cached, reasoning) => {
     const usage = openAiUsage(raw);
     expect([usage?.total_tokens, usage?.prompt_tokens_details?.cached_tokens, usage?.completion_tokens_details?.reasoning_tokens]).toEqual([total, cached, reasoning]);
+  });
+
+  test.each([
+    ["numeric cache writes", 1, 7, 1],
+    ["explicit zero cache writes", 0, 8, 0],
+    ["absent cache writes", undefined, 8, 0],
+    ["non-numeric cache writes", "1", 8, 0],
+  ] as const)("%s preserve uncached input", (_name, written, input, cacheWrite) => {
+    const usage = openAiUsage({ prompt_tokens: 10, completion_tokens: 3, prompt_tokens_details: { cached_tokens: 2, cache_write_tokens: written } });
+    expect(usageFromChat(usage!)).toMatchObject({ inputTokens: input, outputTokens: 3, cacheReadTokens: 2, cacheWriteTokens: cacheWrite });
   });
 
   test.each([

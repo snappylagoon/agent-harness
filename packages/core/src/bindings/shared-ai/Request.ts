@@ -6,12 +6,15 @@ import type { ChatRequest, ConversionRefusal, Result } from "../../converters/Co
 
 const text = z.strictObject({ type: z.literal(ChatPartType.Text), text: z.string() });
 const content = z.union([z.string(), z.array(text)]);
+// The public provider preserves user image URLs; image detail has no shared slot.
+const image = z.strictObject({ type: z.literal(ChatPartType.Image), image_url: z.strictObject({ url: z.string() }) });
+const userContent = z.union([z.string(), z.array(z.union([text, image]))]);
 const named = { name: z.string().optional() };
 const call = z.strictObject({ type: z.literal("function"), id: z.string().min(1), function: z.strictObject({ name: z.string().min(1), arguments: z.string() }) });
 const messages = z.array(z.discriminatedUnion("role", [
   z.strictObject({ role: z.literal(ChatRole.System), content, ...named }),
   z.strictObject({ role: z.literal(ChatRole.Developer), content, ...named }),
-  z.strictObject({ role: z.literal(ChatRole.User), content, ...named }),
+  z.strictObject({ role: z.literal(ChatRole.User), content: userContent, ...named }),
   z.strictObject({ role: z.literal(ChatRole.Assistant), content: content.nullish(), tool_calls: z.array(call).optional(), ...named }),
   z.strictObject({ role: z.literal(ChatRole.Tool), content: z.string(), tool_call_id: z.string().min(1) }),
 ])).min(1);
@@ -43,7 +46,9 @@ export function toSharedAiRequest(request: ChatRequest, model: ModelRef): Result
     const base = { role: message.role, ...(message.name === undefined ? {} : { name: message.name }) };
     if (typeof message.content === "string" && !("tool_calls" in message && message.tool_calls?.length)) return { ...base, content: message.content };
     const parts: ContentPart[] = typeof message.content === "string" ? [{ type: "text", text: message.content }]
-      : (message.content ?? []).map(part => ({ type: "text", text: part.text }));
+      : (message.content ?? []).map((part): ContentPart => part.type === ChatPartType.Text
+        ? { type: "text", text: part.text }
+        : { type: "media", mediaType: "image/*", url: part.image_url.url });
     if ("tool_calls" in message) for (const call of message.tool_calls ?? []) parts.push({ type: "tool_call", id: call.id, name: call.function.name, arguments: call.function.arguments });
     return { ...base, content: parts };
   });

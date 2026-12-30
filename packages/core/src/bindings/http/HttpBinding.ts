@@ -23,6 +23,8 @@ import { readKey } from "../Credentials";
 import type { ApiKeySource } from "../Credentials";
 import { requestError, transportError } from "../Errors";
 import { streamWithRetry, withRetry } from "../Retry";
+import { createReadGuard, DEFAULT_READ_TIMEOUT, httpCallError } from "./HttpCall";
+import type { HttpReadGuard } from "./HttpCall";
 
 /** The global `fetch`, or a stand-in for tests. */
 export type FetchFunction = (input: string, init?: RequestInit) => Promise<Response>;
@@ -62,12 +64,7 @@ export type HttpProtocolSpec<Req, Res, Ev> = {
 export type KindSchema<T> = { safeParse(value: unknown): { readonly success: true; readonly data: T } | { readonly success: false; readonly error: { readonly message: string } } };
 
 export const DEFAULT_ATTEMPTS = 3;
-export const DEFAULT_READ_TIMEOUT = 300;
-
-/** What a request was stopped by, so a timeout reads as one and a caller's cancel reads as none. */
-class Timeout extends Error {}
-
-const UNREACHABLE = new Set(["ConnectionRefused", "ECONNREFUSED", "ENOTFOUND", "ECONNRESET", "EAI_AGAIN", "FailedToOpenSocket"]);
+export { DEFAULT_READ_TIMEOUT } from "./HttpCall";
 
 type Prepared = { readonly url: string; readonly body: string; readonly headers: Record<string, string> };
 
@@ -355,47 +352,12 @@ export class HttpChatBinding<Req, Res, Ev> implements IAiBinding {
   }
 
   private httpError(error: unknown): AiCallError {
-    const failure = error instanceof Error ? error : new Error(String(error));
-    const code = (failure as { code?: unknown }).code;
-    const cause = (failure as { cause?: { code?: unknown } }).cause;
-    if (failure instanceof Timeout || failure.name === "TimeoutError" || (failure.name === "AbortError" && failure.cause instanceof Timeout)) {
-      return transportError(AiErrorCode.Timeout, `${this.spec.name} at ${this.baseUrl} did not answer in time`);
-    }
-    if (failure.name === "AbortError") {
-      return requestError(AiErrorCode.Canceled, `the call to ${this.spec.name} was canceled`);
-    }
-    if (
-      (typeof code === "string" && UNREACHABLE.has(code)) ||
-      (typeof cause?.code === "string" && UNREACHABLE.has(cause.code)) ||
-      failure.message.includes("Unable to connect") ||
-      failure.message === "fetch failed"
-    ) {
-      return transportError(AiErrorCode.Unreachable, `no ${this.spec.name} at ${this.baseUrl}`);
-    }
-    return transportError(AiErrorCode.HttpError, `${failure.name}: ${failure.message}`);
+    return httpCallError(error, this.spec.name, this.baseUrl);
   }
 
   /** An abort signal that fires when the caller's does or when the server has been silent for the read timeout. */
-  protected guard(outer?: AbortSignal): { signal: AbortSignal; arm: () => void; release: () => void } {
-    const controller = new AbortController();
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const forward = (): void => controller.abort(outer?.reason);
-    if (outer?.aborted) {
-      forward();
-    }
-    outer?.addEventListener("abort", forward, { once: true });
-    return {
-      signal: controller.signal,
-      arm: () => {
-        clearTimeout(timer);
-        timer = setTimeout(() => controller.abort(new Timeout("read timeout")), this.readTimeout);
-      },
-      release: () => {
-        clearTimeout(timer);
-        outer?.removeEventListener("abort", forward);
-        controller.abort();
-      },
-    };
+  protected guard(outer?: AbortSignal): HttpReadGuard {
+    return createReadGuard(this.readTimeout, outer);
   }
 
   // -- discovery helper ---------------------------------------------------------------------------------------------

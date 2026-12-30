@@ -42,6 +42,7 @@ provider transport has switched to the shared runtime.
 | Supported input | Shared contract |
 | --- | --- |
 | Resolved provider/model; system, developer, user and assistant text | ModelRef and Message |
+| Mixed user text and image URLs without image detail | Text and media parts; original URLs preserved |
 | Function tool definitions with JSON parameters, calls and string results | ToolSchema and tool content parts |
 | Auto, none, required or named tool choice | toolChoice |
 | Temperature, max_completion_tokens and scalar/array stops | Sampling, output limit and stop array |
@@ -52,29 +53,55 @@ The shared provider ID must match `route.model.provider`, the converter protocol
 it is distinct from the Harness provider configuration ID. Composition supplies
 the correct instance for each endpoint and credential configuration.
 
-An open stream ends in one finish or error. Abort forwards the caller's signal
-and releases a blocked read; breaking consumption requests provider iterator
-cleanup. The adapter uses one shared-runtime attempt, retaining Harness retry
-ownership. HTTP status and retryability use the existing error boundary;
-cancellation retains the existing HTTP binding's canceled request error.
-Cumulative usage is merged as snapshots. Unknown totals stay absent. Non-USD
-costs require an explicit usage observer and never enter the USD wire field.
+An open stream ends in one finish or error. `readTimeout` is seconds of server
+silence (300 by default), using the same read guard as the existing HTTP binding.
+It covers credential headers, connection headers and idle body reads. Raw SSE
+bytes, including keepalives, reset the idle deadline. Abort forwards the caller's
+signal and releases blocked work; cleanup aborts before requesting iterator return.
+Timers, abort listeners and owned response readers are released on every exit.
+A fetch that resolves after cancellation still has its response body canceled.
+
+The adapter uses one shared-runtime attempt, retaining Harness retry ownership.
+Each OpenAI call retains its own HTTP body and in-band error projection through
+the existing OpenAI error mapper and error boundary. Provider codes, status,
+context overflow, quota, throttling and overload classifications are preserved.
+Transport timeout, unreachable and abort classification share the existing HTTP
+policy. No error state is shared between concurrent calls and no automatic
+fallback sends a second request. Cancellation retains SharedAi's nonretryable
+canceled error; legacy HTTP streaming cancellation remains unchanged.
+
+Cumulative usage is merged as snapshots. Unknown totals stay absent. Reported
+OpenAI USD cost, including zero, is carried through public shared usage events.
+Non-USD costs supplied by custom providers require an explicit usage observer.
+Unrepresentable output images, audio, annotations and logprobs produce a refusal.
 Harness retains pricing, attribution and tool execution.
 
-Media, signed/history reasoning, cache directives, model fallback and provider
+Image detail, non-user images, other media, signed/history reasoning, cache directives, model fallback and provider
 routing, penalties, top_p/top_k, seed, logprobs, service tiers, max_tokens dialects,
 metadata, parallel-tool policy, strict/deferred/server tools, grammar/Python and
 non-strict/schema-description output variants remain on existing bindings.
 The adapter does not expose embeddings, rerank, media jobs or model discovery.
 A JSON format request alone does not claim local validation of returned text.
 
-Default transport adoption still needs parity for read/idle timeouts, raw provider
-codes, context-overflow and unreachable/timeout classification, Retry-After,
-partial failures and raw stop details. Shared generic-stream identity validation,
-SDK isolation and packaged browser imports remain acceptance gates. Existing
-bindings retain those responsibilities during this opt-in stage.
-`tests/converters/SharedAiBinding.test.ts` contains deterministic mapping,
-refusal, replay, cancellation, cleanup, error, usage and injected-SSE cases.
+Default transport adoption still needs the richer input paths above, raw stop
+and partial-failure details, Retry-After representation (AiCallError has no slot),
+and agreement on strict SSE content-type/terminator requirements. SharedAi emits
+a canceled error on caller abort while legacy HTTP streaming suppresses it.
+Generic shared-stream identity validation, SDK isolation and packaged browser
+imports remain acceptance gates. Existing default bindings retain their behavior.
+
+`tests/converters/SharedAiBinding.test.ts` covers the base adapter.
+`tests/converters/SharedAiParity.test.ts` exercises the public BindingComposition
+factory with image/refusal, HTTP and in-band error, concurrent-call, timeout,
+keepalive, cancellation, late response, socket and cost cases. During feature
+development the focused verifier can run from the Harness Git root:
+
+```sh
+bun --no-env-file --no-install --conditions=repo test tests/converters/SharedAiBinding.test.ts tests/converters/SharedAiParity.test.ts tests/converters/Usage.test.ts tests/converters/openai/OpenAi.test.ts tests/bindings/Protocols.test.ts --reporter=verbose --timeout=10000
+bun run golden --only=G00-typecheck
+bun run golden --only=G00-guards
+bun run golden --only=G00-docs
+```
 
 ## Core to chat (`Chat.ts`)
 

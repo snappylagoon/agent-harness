@@ -81,7 +81,11 @@ const chips = (body: Body): HTMLElement[] => within(body.getByRole("group", { na
 const chip = (body: Body, name: string): HTMLElement => within(body.getByRole("group", { name: "Filter models" })).getByRole("button", { name });
 const headings = (): string[] => [...document.body.querySelectorAll("[data-slot=popover-content] h3")].map((heading) => heading.textContent ?? "");
 const names = (body: Body): string[] => within(body.getByRole("group", { name: "Models" })).getAllByRole("listitem").map((row) => row.querySelector("[data-row] .truncate")!.textContent ?? "");
-const modelRow = (body: Body, name: string): HTMLElement => body.getByRole("button", { name: new RegExp(`^${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?:\\s|Context|$)`) });
+const modelRow = (body: Body, name: string): HTMLElement => {
+  const rows = body.getAllByRole("button").filter(row => row.hasAttribute("data-row") && row.querySelector(".truncate")?.textContent === name);
+  expect(rows).toHaveLength(1);
+  return rows[0]!;
+};
 const slider = (body: Body): HTMLInputElement =>
   body.getByLabelText("Reasoning level") as HTMLInputElement;
 const steps = (body: Body): string[] => [...body.getByRole("region", { name: "Reasoning" }).querySelectorAll("[aria-hidden] > span")].map((step) => step.textContent ?? "");
@@ -116,9 +120,9 @@ export function modelSelectorTests(): void {
       }));
       const { trigger, body, labelsNow } = await openSelector({ model: direct, reasoning: "high" }, withOfferings(offerings));
       for (const address of [direct, routed]) {
-        expect(body.getByRole("button", { name: /^Shared model name/, description: address })).toBeTruthy();
+        expect(body.getByRole("button", { name: address, description: address })).toBeTruthy();
       }
-      fireEvent.click(body.getByRole("button", { name: /^Shared model name/, description: routed }));
+      fireEvent.click(body.getByRole("button", { name: routed, description: routed }));
       fireEvent.keyDown(slider(body), { key: "Home" });
       await waitFor(async () => expect(await labelsNow()).toEqual({ model: routed, reasoning: "low" }));
       fireEvent.keyDown(body.getByLabelText("Search models"), { key: "Escape" });
@@ -126,7 +130,8 @@ export function modelSelectorTests(): void {
       expect(body.getByRole("button", { name: "Choose model", description: routed + " Low" })).toBe(trigger);
       fireEvent.click(trigger);
       await waitFor(() => expect(level(body)).toBe("Low"));
-      expect(body.getByRole("button", { name: /^Shared model name/, description: routed }).getAttribute("aria-current")).toBe("true");
+      expect(body.getByRole("button", { name: routed, description: routed }).getAttribute("aria-pressed")).toBe("true");
+      expect(body.getByRole("button", { name: direct, description: direct }).getAttribute("aria-pressed")).toBe("false");
     });
 
     test("it opens on All with the search focused and the first four rows numbered", async () => {
@@ -465,7 +470,7 @@ export function modelSelectorTests(): void {
 
     test("a pick answers its address and closes the list", async () => {
       const { body, changes } = await open({ initial: "" });
-      fireEvent.click(body.getByRole("button", { name: /^Claude Haiku 5\.5/ }));
+      fireEvent.click(body.getByRole("button", { name: HAIKU }));
       expect(changes).toEqual([HAIKU]);
       await waitUntilGone(() => document.querySelector("[data-slot=inline-picker]"));
     });
@@ -475,10 +480,10 @@ export function modelSelectorTests(): void {
       ["popover rows show the name only", "popover" as const, false],
     ])("%s", async (_label, variant, withAddress) => {
       const { body } = await open({ initial: "", variant });
-      await waitFor(() => body.getAllByRole("button", { name: /Claude Haiku 5\.5/ }));
+      await waitFor(() => body.getAllByRole("button", { name: HAIKU }));
       const address = body.getByText(HAIKU);
       expect(address.hidden).toBe(!withAddress);
-      expect(body.getByRole("button", { name: /^Claude Haiku 5\.5/, description: HAIKU })).toBeTruthy();
+      expect(body.getByRole("button", { name: HAIKU, description: HAIKU })).toBeTruthy();
     });
 
     test.each([
@@ -525,7 +530,7 @@ export function modelSelectorTests(): void {
       ["a row of an unknown lab keeps the neutral letter", "Atlas 5", ""],
     ])("%s", async (_label, name, key) => {
       const { body } = await open({ initial: "" });
-      const row = await waitFor(() => body.getByRole("button", { name: new RegExp(`^${name}`) }));
+      const row = await waitFor(() => modelRow(body, name));
       expect(markOf(row)).toBe(key);
     });
 

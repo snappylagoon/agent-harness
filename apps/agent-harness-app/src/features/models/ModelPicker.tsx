@@ -313,7 +313,9 @@ export function ModelList({ input, entries: all, value, onChoose, emptyLabel, de
                         <button
                           type="button"
                           data-row
+                          aria-label={entry.address}
                           aria-describedby={addressId}
+                          aria-pressed={chosen}
                           aria-current={chosen || undefined}
                           aria-keyshortcuts={index < SHORTCUT_COUNT ? `Control+${index + 1}` : undefined}
                           onClick={() => pick(entry)}

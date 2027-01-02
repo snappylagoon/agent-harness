@@ -29,3 +29,4 @@ examples/.live-*
 /local/
 # a tool that writes to "nul" as if it were the null device makes a real file with that name on Windows; git add then fails on it ("short read while indexing nul") and so does the turn checkpoint
 /nul
+/.cache

@@ -40,7 +40,7 @@ export class ErrorBoundary extends Component<Props, State> {
       <>
         <StartupTitleBar />
         <div className="mx-auto flex min-h-screen w-full max-w-xl flex-col justify-center gap-4 p-6">
-          <Alert variant="destructive">
+          <Alert variant="destructive" aria-label="Application error">
             <TriangleAlertIcon />
             <AlertTitle>The app stopped working</AlertTitle>
             <AlertDescription>{error.message}</AlertDescription>

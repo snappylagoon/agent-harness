@@ -1,5 +1,5 @@
 ﻿
-param([int]$AppPid, [string]$Action, [string]$Text = "", [string]$Origins = "", [string]$Model = "Claude Haiku 5.5", [string]$Effort = "", [string]$AppPath = "", [string]$AppStartedAt = "", [string]$WindowHandle = "", [int]$BrowserPid, [string]$BrowserStartedAt = "", [string]$Assistant = "", [string]$Prompt = "", [string]$DraftSurface = "", [string]$DraftEditor = "")
+param([int]$AppPid, [string]$Action, [string]$Text = "", [string]$Origins = "", [string]$Model = "Claude Haiku 5.5", [string]$Effort = "", [string]$AppPath = "", [string]$AppStartedAt = "", [string]$WindowHandle = "", [int]$BrowserPid, [string]$BrowserStartedAt = "", [string]$Assistant = "", [string]$Prompt = "", [string]$DraftSurface = "", [string]$DraftEditor = "", [string]$OwnedFlow = "", [string]$ObserverPipe = "", [string]$ObserverRun = "", [string]$ObserverPid = "", [string]$ObserverStartedAt = "", [string]$OwnedJob = "", [int]$LaunchOwner, [string]$LaunchOwnerBirth = "")
 $ErrorActionPreference = "Stop"
 . (Join-Path $PSScriptRoot "Uia.ps1")
 function Wait-Ui([string]$Name, [string]$Type = "", [switch]$Like, [int]$Seconds = 20) {
@@ -20,6 +20,11 @@ function Assert-ComposerTarget {
   if ($wins.Count -ne 1 -or $wins[0].Current.NativeWindowHandle.ToString() -cne $WindowHandle) { throw 'Missing, replaced or ambiguous attested test app window' }
   if ($null -ne $script:Win -and $script:Win.Current.NativeWindowHandle -ne $wins[0].Current.NativeWindowHandle) { throw 'Test window replaced' }
   $script:Win = $wins[0]
+  if ($Action -ne 'Quit') {
+    if ($script:FinalAuthorization) { Assert-CurrentComposerGrant $script:FinalAuthorization } else { $null=Request-ComposerAuthorization }
+    $fault=[ComposerErrorProbe]::Read($script:Win)
+    if ($fault -ne '') { throw "Composer UI observation refused: $fault" }
+  }
 }
 function Wait-ComposerControl([string[]]$Names, [string[]]$Types, [switch]$Pressed) {
   $end=(Get-Date).AddSeconds(20)
@@ -120,7 +125,7 @@ function Find-QualifiedModelOption {
   $options=@($models.FindAll([System.Windows.Automation.TreeScope]::Descendants, [System.Windows.Automation.Condition]::TrueCondition) | Where-Object {
     $c=$_.Current
     $c.ControlType -eq [System.Windows.Automation.ControlType]::Button -and -not $c.IsOffscreen -and
-      ($c.Name -ceq $Model -or $c.HelpText -ceq $Model)
+      $c.Name -ceq $Model
   })
   if ($options.Count -gt 1) { throw 'Ambiguous exact qualified model option' }
   if ($options.Count -eq 1 -and $options[0].Current.IsEnabled) {
@@ -151,7 +156,7 @@ function Assert-ComposerSelection([switch]$ModelOnly, [switch]$KeepOpen) {
     $selected=$false
     if ($null -ne $option) {
       $pattern=$null
-      if ($option.TryGetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern, [ref]$pattern)) { $selected=$pattern.Current.IsSelected }
+      if ($option.TryGetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern, [ref]$pattern)) { $selected=$pattern.Current.ToggleState -eq [System.Windows.Automation.ToggleState]::On }
     }
     $reading=if ($ModelOnly) { $null } else { Read-Reasoning }
     $confirmed=$selected -and ($ModelOnly -or ($null -ne $reading -and $reading.Label -ceq $Effort))
@@ -215,7 +220,7 @@ function Assert-CurrentComposerSelection([string]$ExpectedText) {
   $search=Find-Ui 'Search models' Edit
   if ($null -eq $search -or $search.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).Current.Value -cne $Model) { throw 'Final exact model search changed' }
   $option=Find-QualifiedModelOption
-  if ($null -eq $option -or -not $option.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Current.IsSelected) { throw 'Final exact qualified model selection not proven' }
+  if ($null -eq $option -or $option.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Current.ToggleState -ne [System.Windows.Automation.ToggleState]::On) { throw 'Final exact qualified model selection not proven' }
   $reading=Read-Reasoning
   if ($null -eq $reading -or $reading.Label -cne $Effort) { throw 'Final reasoning value changed' }
 }
@@ -223,7 +228,13 @@ function Assert-CurrentComposerSelection([string]$ExpectedText) {
 
 try {
   if ($AppPath -ne '') {
-    if ($Action -notin @('SelectComposer', 'Send', 'ResponseVisible') -or $Model -cnotmatch '^[^: ]+:[^ ]+$' -or $Effort -notin @('Low','Medium','High','Minimal','None','Max')) { throw 'Invalid native composer request' }
+    if ($Action -notin @('SelectComposer', 'Send', 'ResponseVisible', 'Quit') -or $Model -cnotmatch '^[^: ]+:[^ ]+$' -or $Effort -notin @('Low','Medium','High','Minimal','None','Max')) { throw 'Invalid native composer request' }
+    . (Join-Path $PSScriptRoot 'ComposerErrors.ps1')
+    . (Join-Path $PSScriptRoot 'ComposerAuthority.ps1')
+    if ($Action -eq 'Quit' -or $OwnedFlow -eq '1') {
+      . (Join-Path $PSScriptRoot 'ComposerOwnership.ps1')
+      Confirm-ComposerOwnership $OwnedJob $LaunchOwner $LaunchOwnerBirth $AppPid $AppStartedAt $BrowserPid $BrowserStartedAt $PID
+    }
     Assert-ComposerTarget
     function Find-Ui([string]$Name, [string]$Type = '', [switch]$Like) {
       Assert-ComposerTarget
@@ -251,7 +262,16 @@ try {
   switch ($Action) {
     "SelectComposer" {
       Assert-NoComposerHazards
-      if ($null -ne (Find-Ui 'Message' Edit)) { throw 'Start without an existing composer; an empty chat/draft is not freshness proof' }
+      if ($null -ne (Find-Ui 'Message' Edit)) {
+        if ($OwnedFlow -cne '1') { throw 'Start without an existing composer; an empty chat/draft is not freshness proof' }
+        # Only the owned fresh-profile flow may leave its untouched landing draft.
+        $null=Assert-FreshComposer
+        $home=Wait-ComposerControl @('Home') @('Button','Hyperlink')
+        $home.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+        $until=(Get-Date).AddSeconds(20)
+        while ($null -ne (Find-Ui 'Message' Edit) -and (Get-Date) -lt $until) { Start-Sleep -Milliseconds 100 }
+        if ($null -ne (Find-Ui 'Message' Edit)) { throw 'STALE: Home did not leave the landing draft' }
+      }
       Open-ComposerNewSession
       $null=Wait-Ui 'Message' Edit
       $fresh=Assert-FreshComposer
@@ -353,13 +373,16 @@ try {
             if ($sendId -cnotmatch '^-?[0-9]+(,-?[0-9]+){1,31}$') { throw 'Bound Send control has no valid runtime identity' }
             # All waits precede these final reads. Never invoke a window-wide
             # lookup or a retained button from another/replaced composer.
+            $script:FinalAuthorization=Request-ComposerAuthorization
             Assert-CurrentComposerSelection $Text
             $fresh=Assert-FreshComposer $Text
             $send=Find-ScopedComposerControl $fresh.Surface 'Send' ([System.Windows.Automation.ControlType]::Button)
             if ($null -eq $send -or -not $send.Current.IsEnabled) { throw 'Bound Send control unavailable before invocation' }
             $finalSendId=$send.GetRuntimeId() -join ','
             if ($finalSendId -cnotmatch '^-?[0-9]+(,-?[0-9]+){1,31}$' -or $finalSendId -cne $sendId) { throw 'Bound Send control changed before invocation' }
-            $send.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+            Invoke-ComposerAuthorized $script:FinalAuthorization {
+              $send.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+            }
             $sent=$true
             break
           }
@@ -367,6 +390,21 @@ try {
         }
         if (-not $sent) { throw 'STALE: no enabled unique Send within the bound fresh draft' }
       }
+    }
+    "Quit" {
+      if ($AppPath -eq '') { throw 'Explicit test process identity required for Quit' }
+      Assert-ComposerTarget
+      $exiting=[Diagnostics.Process]::GetProcessById($AppPid); $null=$exiting.Handle
+      try {
+        $menu=Wait-ComposerControl @('Application menu') @('Button')
+        $menu.GetCurrentPattern([System.Windows.Automation.ExpandCollapsePattern]::Pattern).Expand()
+        $quit=Wait-ComposerControl @('Quit Agent Harness') @('MenuItem')
+        Assert-ComposerTarget
+        $quit.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+        $until=(Get-Date).AddSeconds(35)
+        while (-not $exiting.WaitForExit(0) -and (Get-Date) -lt $until) { Start-Sleep -Milliseconds 100 }
+        if (-not $exiting.HasExited -or $exiting.ExitCode -ne 0) { throw 'STALE: identified app did not exit cleanly after Quit' }
+      } finally { $exiting.Dispose() }
     }
     "Consent" {
       $row = Wait-Ui "More options for*" Button -Like; Click-Ui "More options for*" Button -Like; Start-Sleep 1

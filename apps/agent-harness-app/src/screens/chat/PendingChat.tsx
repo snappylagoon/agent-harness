@@ -32,7 +32,7 @@ export function PendingChat({ state }: { readonly state: PendingState }) {
           </MessageRow>
         )}
         {canRetry(state) ? (
-          <div role="alert" className="flex flex-wrap items-center gap-2 text-sm text-destructive">
+          <div role="alert" aria-label="Message send error" className="flex flex-wrap items-center gap-2 text-sm text-destructive">
             <span>The message was not sent{message === "" ? "." : `: ${message}`}</span>
             <Button type="button" size="sm" onClick={() => retryPending(state.sessionId)}>Retry</Button>
             <Button type="button" size="sm" variant="ghost" onClick={() => { discardPending(state.sessionId); navigate(SESSIONS_ROUTE); }}>Discard</Button>

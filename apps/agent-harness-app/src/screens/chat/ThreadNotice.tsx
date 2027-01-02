@@ -11,7 +11,7 @@ export function ThreadNotice({ mode, message, onRetry }: { mode: ChatMode; messa
       return <Skeleton className="h-24 w-full" role="status" aria-label="Loading the conversation" />;
     case ChatMode.Failed:
       return (
-        <Alert variant="destructive" role="alert">
+        <Alert variant="destructive" role="alert" aria-label="Conversation error">
           <AlertDescription>{message}</AlertDescription>
           <Button type="button" size="sm" variant="outline" className="col-start-2 mt-1 w-fit" onClick={onRetry}>
             Retry

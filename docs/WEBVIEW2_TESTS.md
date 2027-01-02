@@ -7,12 +7,62 @@ There are two ways to drive the real desktop app. Only one of them works on a no
 - **CDP attach (blocked).** The harness in `tests/e2e/support/Desktop.ts` starts the exe with `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=<port>` and attaches Playwright. The shell refuses this in every normal start: release, debug and `tauri dev` alike (`src-tauri/src/lib.rs` exits with code 2 and "Managed desktop browser environment refused"; `browser/automation_profile.rs` lists the `WEBVIEW2_*` names and the Edge WebView2 policy keys it refuses). This is by design and no bypass may be added. So the CDP specs (Composer, Pomodoro, Explorer, PanesReplace, Changes, SubAgentRow, Loop, Dock*, Browser, Terminal*) **cannot attach to any normal build of this tree: they are written but blocked**. `startDesktop` now fails fast: when the app exits before the CDP endpoint answers, it throws an error that says so. The only CDP-capable shell is the reviewed native fixture of the managed-desktop acceptance harness (`native_fixture.rs`, debug builds on Windows only, started with a private install record). It is not a test rig and nothing here uses it. The G51 check (`scripts/golden/DesktopCheck.ts`) also sets the variable, and the shell refuses it for the same reason.
 - **UI Automation (supported).** Build the managed app with `bun run app:desktop:aws:build` (it sets `AGENT_HARNESS_MODEL_PROFILE=pc-aws-sso` and `AGENT_HARNESS_DEV_AWS_PROFILE=root-dev`, the same as `agha:build:windows:local` with those two variables; without them the Claude models are missing and the runner stops with a message) (a debug `--no-bundle` build; the exe is `apps/agent-harness-app/src-tauri/target/debug/agent-harness-app.exe`, found by `managedDesktopExe()`). Then run `bun scripts/RunWebview2.ts PluginData` or `bun run test:webview2 PluginData`. The person logs in to AWS (`root-dev`) beforehand: the run never logs in. The spec types and clicks through UI Automation (`scripts/browser-live/Drive.ps1`, as `scripts/BrowserLive.ts` does) and reads its results from the app's SQLite file, opened read only. The managed app keeps its engine address and token private, so the spec has no REST, SDK or CDP access. `scripts/RunWebview2.ts` lists these specs in `UIA_SPECS` and gates each one on the managed build only; every other spec keeps the `desktopExe()` gate.
 
+### One-command owned composer flow (implementation pending execution)
+
+From the parent workspace W, after a reviewed source-stamped isolated build:
+
+```bash
+bun --no-install --no-env-file scripts/LaunchHarnessWindows.ts --composer --live --model='<provider>:<offering>' --effort=Low --active-data='<absolute active desktop data path>'
+```
+
+This explicit live mode validates the successful W/H receipt and runtime closure,
+creates fresh roaming/local/temp/data directories and launches the verified normal
+provider-enabled outer. Only its standard provider resolution is enabled; the
+runner never reads, prints or copies credential values. Existing normal/offline
+modes retain their original environment and behavior. Missing provider/model
+configuration fails; no alternate provider, model substitution or settings edit
+is attempted. No manual clicks, screenshots, pixels, AI control choice or CDP.
+
+The existing gated kill-on-close job owns the app, engine, WebView2, composer spec
+and observer. Native app/browser birth and HWND attestations are checked against
+retained handles and job membership. The observer starts when those identities
+are available and continuously probes only that HWND at 100ms intervals while
+startup, UI actions and database waits run. An owned native-ready receipt gates
+all navigation and composer actions; observer startup alone never permits Send. It fails on named application/conversation/
+send errors and conservatively on any visible Sonner notification. Driver target
+checks repeat the same probe before actions. No raw UI tree or error text enters
+the owner's categorical log. Every strict driver target check requests a fresh
+observation over this run's named pipe, binding its nonce and app/browser/HWND
+identity to the retained observer PID and birth. The final Send grant is checked
+again immediately at invocation and expires after one second including all final
+UI reads. Missing/denied/stale/mismatched replies refuse the action. The parent
+watchdog stops only its own observer on failure or three seconds without a pulse,
+revoking pending driver authorization even while a driver call is awaited.
+
+The flow selects a new unpersisted draft, exact model and effort, enters a nonce
+prompt and sends once. It requires both persisted assistant evidence and the exact
+visible reply. Finally it requests Application menu / Quit Agent Harness and
+requires zero exit status plus an empty owned job. Forced cleanup, stale identity,
+error observations, missing/reordered stages or source/receipt drift fail. Native
+startup is bounded at 45s, the flow at nine minutes and the outer owner at ten
+minutes, with progress every ten seconds. Logs/profile are retained. The parent workspace
+`W/scripts/CheckHarnessWindowsComposer.md` describes the ownership and receipt
+contract. Astra owns builds and execution. Focused inert regression sources in
+`tests/e2e/support/ComposerSafety.test.ts` and `ComposerAuthorityRegression.ps1`
+cover cleanup ownership, failed Quit, observer failure during pending work, stale
+grants, replayed nonce and mismatched run/target/PID/birth. They have not been run.
+
 ### Native composer on a distinct compiled test app (unrun)
 
 `ComposerNative.webview2.ts` extends the existing UIA route. AWS checks apply only
 to PluginData. Keep the normal provider-enabled launch, harnesses and catalogue;
-the test changes only ordinary UI composer choices. It does not launch/stop apps,
-strip provider credentials, alter permissions or configuration, or use CDP/APIs.
+the test changes only ordinary UI composer choices and requests scoped graceful
+Quit in its finally path only for a verified owned launch. A raw owned-flow flag
+is insufficient: the named launch job must contain this automation process, app
+and browser, and the launcher PID/birth must still match. The Quit driver repeats
+that proof before touching the menu. Attached apps, including busy apps refused
+before selection, remain open; only this run's observer stops. It never launches
+or force-stops an app, handles credentials, changes permissions/configuration, or uses CDP/APIs.
 
 The launch owner must retain these nonsecret inputs from the **new compiled test
 app**, not discover the currently focused desktop:
@@ -28,6 +78,13 @@ app**, not discover the currently focused desktop:
   one normal `MANAGED_MAIN_PROFILE` attestation. This normal compiled-app record
   binds the expected app PID/birth, HWND, browser PID/birth and `data/webview`.
   Windows extended-length path prefixes (`\?\`) are normalized for comparison.
+
+The owned single-command launcher additionally supplies `AGH_UIA_OWNED_FLOW=1`,
+`AGH_UIA_OWNED_JOB`, `AGH_UIA_LAUNCH_OWNER` and `AGH_UIA_LAUNCH_OWNER_BIRTH`.
+These are evidence pointers, not sufficient authorization by themselves. Actual
+named-job membership and process births are verified before ownership is accepted
+and again before Quit. Attach operators leave these fields unset; no automatic
+Quit is performed for an attached app.
 
 No Isolated desktop profile / NORMAL_DESKTOP_STARTED / offline-only marker or
 cache/build-directory layout is required. The executable digest is checked
@@ -49,8 +106,11 @@ $env:AGH_UIA_COMPOSER_LIVE = '1'
 bun scripts/RunWebview2.ts ComposerNative --require-build
 ```
 
-Start on a test-window surface with no Message editor; any existing composer,
-even an empty chat or draft, is refused. **New session** must be a unique,
+Attach runs start on a test-window surface with no Message editor; any existing
+composer, even an empty chat or draft, is refused. The owned fresh-profile command
+may leave its untouched, positively identified landing draft through the Home
+link before opening New session; it first requires zero persisted sessions and
+turns. It never leaves an existing persisted chat or a nonempty draft. **New session** must be a unique,
 enabled Button or Hyperlink. InvokePattern performs RailNewSession's ordinary
 primary Link action. When only ExpandCollapsePattern is exposed, the helper
 accepts either its directly opened, verified fresh New session composer (as in the
@@ -79,8 +139,8 @@ active turn, Council mode or Files to attach group before navigating. It verifie
 one exclusive fresh composer surface with no transcript, selects **agha** then **All** (including their
 pressed states), searches the exact qualified address, and reopens the picker
 to prove that its exact qualified option is selected. The option must expose the
-complete address through its Name or HelpText inside the Models group, plus
-InvokePattern and SelectionItemPattern.IsSelected. A ScrollItem ListItem wrapper
+complete address through its Name inside the Models group, plus InvokePattern
+and TogglePattern.On from the button's public aria-pressed state. A ScrollItem ListItem wrapper
 or an unrelated Token limits/favorites child button is not the model action.
 No speculative mapping from ItemStatus or LabeledBy to aria-current/describedby
 is used. Substring
@@ -123,15 +183,18 @@ lacks these properties; no native COM adapter has been implemented or verified. 
 transcript correlation, without guessing an article property or using private UIA
 APIs. Native evidence confirms Message Value, picker ExpandCollapse and slider
 RangeValue/Value (`1`, `Low`); it also confirms empty trigger HelpText. The exact
-qualified option's identity, Invoke action and selected-state exposure still need
-native validation. If absent, the strict driver refuses before Send; no weaker
+qualified action now names the exact address and exposes aria-pressed. Its
+InvokePattern and TogglePattern exposure still need native validation of the new
+build. If absent, the strict driver refuses before Send; no weaker
 search-only or friendly-name substitution is used. The UI has no separately
 labelled assistant region: the new-session/panel scope, independently verified
 prompt, answer absent from that prompt, and persisted assistant-role proof jointly
 identify new assistant output. Strict mode has no foreground, mouse or SendKeys
 fallback. Launches older than ten minutes are refused. Timeouts fail without a
-retry or app termination; review/cancel outstanding work in that test window.
-No runtime acceptance is claimed by this spec.
+retry. The spec requests scoped Quit after failure only for the verified owned
+launch; an attached or unverified app is never automatically closed. The owned supervisor
+contains only its descendants; forced cleanup fails the run. No runtime acceptance
+is claimed by this source change.
 
 Operator prerequisites: the normal compiled profile must expose an enabled default
 **Assistant** catalogue entry (with its required `agha` skill/tools available),

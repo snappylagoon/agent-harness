@@ -251,11 +251,11 @@ export function wave6Declarations(givenProgram?: ts.Program, root: string = ROOT
   exports.push("export declare const AiRuntimeUpdateSchema: typeof Wave6SdkTypes." + enqueue(lookup("packages/core/src/generation/Result.ts", "AiRuntimeUpdateSchema")) + ";");
   // Match the kernel's Cordis service augmentation with its generated entry
   // contract, sharing the SDK registry shape without a runtime dependency.
-  const turnToolsEntry = enqueue(lookup("packages/kernel/src/Services.ts", "ITurnToolsEntry"));
+  const turnToolsEntry = enqueue(lookup("packages/core/kernel/src/Services.ts", "ITurnToolsEntry"));
   exports.push('declare module "@deepseek-ai/cordis" { interface Context { turnTools: Registry<' + turnToolsEntry + '>; } }');
-  const versions = enqueue(lookup("packages/kernel/src/Services.ts", "IVersionsService"));
+  const versions = enqueue(lookup("packages/core/kernel/src/Services.ts", "IVersionsService"));
   exports.push('declare module "@deepseek-ai/cordis" { interface Context { versions: ' + versions + '; } }');
-  const uiEntry = enqueue(lookup("packages/kernel/src/Services.ts", "IUiEntry"));
+  const uiEntry = enqueue(lookup("packages/core/kernel/src/Services.ts", "IUiEntry"));
   exports.push('declare module "@deepseek-ai/cordis" { interface Context { ui: Registry<' + uiEntry + '> & { setRefusals(ctx: Context, list: readonly { readonly path: string; readonly message: string }[]): void }; } }');
   const projects = enqueue(lookup("packages/sessions/src/repositories/Projects.ts", "ISessionProjectRepository"));
   exports.push("export interface ISessionUnitOfWork { readonly sessionProjects: " + projects + "; }");
@@ -278,7 +278,7 @@ export function wave6Declarations(givenProgram?: ts.Program, root: string = ROOT
   for (const [service, contract] of [
     ["browserAutomation", "IBrowserAutomationPort"], ["computerAutomation", "IComputerAutomationPort"],
     ["dictationPort", "IDictationPort"], ["dictation", "IDictationService"], ["computerUse", "IComputerUseService"],
-  ]) exports.push('declare module "@deepseek-ai/cordis" { interface Context { ' + service + ': ' + enqueue(lookup("packages/kernel/src/Services.ts", contract!)) + '; } }');
+  ]) exports.push('declare module "@deepseek-ai/cordis" { interface Context { ' + service + ': ' + enqueue(lookup("packages/core/kernel/src/Services.ts", contract!)) + '; } }');
   while (pending.length) {
     const symbol = pending.shift()!;
     const name = names.get(symbol)!;

@@ -90,7 +90,7 @@ Referenced directly via pinned commits, public specifications, or installed pack
 
 | Reference | Source | License | How It Was Used |
 |---|---|---|---|
-| **Cordis** | [cordiverse/cordis](https://github.com/cordiverse/cordis) / `@deepseek-ai/cordis` | MIT | Foundation of `packages/kernel` (`@agent-harness/kernel`) for plugin contexts, services, registries, and hot-reload fibers (`docs/CORDIS_PLUGIN_SYSTEM.md`) |
+| **Cordis** | [cordiverse/cordis](https://github.com/cordiverse/cordis) / `@deepseek-ai/cordis` | MIT | Foundation of `packages/core/kernel` (`@agent-harness/kernel`) for plugin contexts, services, registries, and hot-reload fibers (`docs/CORDIS_PLUGIN_SYSTEM.md`) |
 | **OpenRouter OpenAPI Spec** | [OpenRouter API](https://openrouter.ai/docs) (`packages/openrouter`) | Public API spec | Canonical wire shape for chat, responses, embeddings, rerank, decisions, and provider converters (`docs/OPENROUTER_API.md`, `docs/CONVERTERS.md`) |
 | **models.dev & OpenRouter Brand Icons** | [sst/models.dev](https://github.com/sst/models.dev) & OpenRouter `/images/icons/brands/` | MIT (`models.dev`) / third-party trademarks | Synced via `bun run icons:sync` into `apps/agent-harness-app/src/assets/ai-icons/` (`docs/AI_ICONS.md`) |
 | **Playwright & W3C HTML-AAM / AccName** | [microsoft/playwright](https://github.com/microsoft/playwright), W3C HTML-AAM & Accessible Name specs | Apache-2.0 / W3C | Design reference for the clean-room in-page browser snapshot/action driver (`apps/agent-harness-app/src/features/browser/script/NOTICE.md`) |

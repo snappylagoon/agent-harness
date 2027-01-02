@@ -19,11 +19,11 @@
  */
 
 import { lstatSync, readdirSync, readFileSync, realpathSync, statSync, type Dirent } from "node:fs";
-import { dirname, extname, join, relative, resolve } from "node:path";
+import { dirname, extname, join, relative, resolve, basename } from "node:path";
 import ts from "typescript-ast";
 
 import type { Finding, ResolutionOrigin } from "./Types";
-import { WORKSPACE_ROOTS, workspaceFolders } from "./Workspace";
+import { GROUP_FOLDERS, WORKSPACE_ROOTS, workspaceFolders } from "./Workspace";
 import { matchWildcard } from "./Wildcard";
 
 /** Source extensions the scanner reads; `.d.ts`, `.d.mts` and `.d.cts` end in one of these. */
@@ -116,6 +116,10 @@ function collectSourceFiles(root: string): string[] {
     entries.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
     for (const entry of entries) {
       if (entry.isDirectory() && (entry.name.startsWith(".") || SKIPPED_DIRECTORIES.has(entry.name) || isGeneratedOutput(root, dir, entry.name) || (dir === join(root, "vendor") && ["plugin-sdk", "plugin-lint"].includes(entry.name)))) {
+        continue;
+      }
+      // A package inside a group folder is scanned as itself, not as part of the group package.
+      if (entry.isDirectory() && dir === root && GROUP_FOLDERS.has(basename(root)) && basename(dirname(root)) === "packages" && isFile(join(dir, entry.name, "package.json"))) {
         continue;
       }
       const abs = join(dir, entry.name);

@@ -84,7 +84,7 @@ describe("the engine-side role model", () => {
   test("roleOf classifies packages and apps", () => {
     const cases: readonly (readonly [dir: string, role: ReturnType<typeof roleOf>])[] = [
       ["packages/core", "library"],
-      ["packages/kernel", "library"],
+      ["packages/core/kernel", "library"],
       ["packages/plugin-sdk", "library"],
       ["packages/plugin-lint", "library"],
       ["packages/plugin-projects", "plugin"],
@@ -134,7 +134,7 @@ describe("the engine-side role model", () => {
 describe("the engine plugin-import policy", () => {
   const core = lib("packages/core");
   const sdk = lib("packages/plugin-sdk");
-  const kernel = lib("packages/kernel");
+  const kernel = lib("packages/core/kernel");
   const projects = plugin("plugin-projects");
   const data = plugin("plugin-data");
   const host = composition("packages/host", { dependencies: { "@agent-harness/plugin-projects": "workspace:*" } });

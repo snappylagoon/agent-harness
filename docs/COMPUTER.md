@@ -338,7 +338,7 @@ Errors: `computer_profile_not_found` (404), `computer_profile_name_taken` (409),
 
 | Part | Path |
 |---|---|
-| Capability string (one literal) | `packages/kernel/src/Capabilities.ts` |
+| Capability string (one literal) | `packages/core/kernel/src/Capabilities.ts` |
 | Tool words, skill name | `packages/core/src/ComputerTools.ts` |
 | Tool group | `packages/core/src/ToolGroups.ts` |
 | Wire contract, methods | `packages/protocol/src/ComputerAutomation.ts`, `packages/protocol/src/methods/Computer.ts` |

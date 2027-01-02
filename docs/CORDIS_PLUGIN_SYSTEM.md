@@ -1,13 +1,13 @@
 # The Cordis plugin system, for someone new to the repo
 
-This page is a guided tour. It adds no new facts: every claim comes from the code under `packages/kernel/src`, the shipped
+This page is a guided tour. It adds no new facts: every claim comes from the code under `packages/core/kernel/src`, the shipped
 plugin packages, `config/plugins.yaml`, or the existing docs (`docs/PLUGINS.md`, `docs/RELOAD.md`,
 `docs/specs/PLUGIN_ARCHITECTURE.md`, `docs/PACKAGES.md`, `spikes/cordis-bun/README.md`). Where a section is a design idea and not
 code, it says so.
 
 ## TLDR
 
-1. The kernel (`packages/kernel`, `@agent-harness/kernel`) is a thin layer over the published `@deepseek-ai/cordis` 4.1.0 and its
+1. The kernel (`packages/core/kernel`, `@agent-harness/kernel`) is a thin layer over the published `@deepseek-ai/cordis` 4.1.0 and its
    loader plugin, running on Bun. A deployment is a list of rows in `config/plugins.yaml`; each row mounts one plugin.
 2. Cordis allows one provider per service key. So a capability with many contributors (tools, models) is a `Registry<T>` that the
    kernel provides; a capability with exactly one implementation (`storage`, `clock`) is a seam provided by one plugin.
@@ -19,7 +19,7 @@ code, it says so.
 
 ## 1. Boot: config rows to registries and services
 
-`bootHarness({ plugins })` (`packages/kernel/src/Boot.ts`) does, in this order: create the root `Context`; mount the Cordis loader
+`bootHarness({ plugins })` (`packages/core/kernel/src/Boot.ts`) does, in this order: create the root `Context`; mount the Cordis loader
 plugin; set `builtins` (in-memory plugins, `module: "cordis:<name>"`); `mountRegistries()` (the five registries, then the
 `provenance` service); then `mount(row)` for each row in order. Order between rows does not matter for correctness, because a
 plugin that `inject`s a service waits until some row provides it.
@@ -66,7 +66,7 @@ Details that matter:
 
 ## 2. Registry categories versus single-provider seams
 
-Declared in `packages/kernel/src/Services.ts` (`REGISTRY_KEYS`, `SEAM_KEYS`) and typed on `Context` by module augmentation. A seam whose value is
+Declared in `packages/core/kernel/src/Services.ts` (`REGISTRY_KEYS`, `SEAM_KEYS`) and typed on `Context` by module augmentation. A seam whose value is
 a function or a port of the session side (`access`, `screen`, `traceStore`) is typed in `Entries.ts` by a minimal interface (`object`, or a plain
 function type), as `IStorageService` is; the provider in `plugin-seams` narrows it, and a consumer reads it through a `live*` getter that
 falls back to the narrow default (owner-only, free text dropped, no trace) when the seam is not mounted.
@@ -119,14 +119,14 @@ classDiagram
 | Contributors | any number of plugins call `ctx.<key>.register(id, entry, ctx)` | none |
 | Swap | add or remove contributing rows | point the row at another module, e.g. `./plugins/clock/src/Manual.ts` |
 
-How a registry behaves (`packages/kernel/src/Registry.ts`):
+How a registry behaves (`packages/core/kernel/src/Registry.ts`):
 
 - `register` ties the entry to the contributor's `ctx` with `ctx.effect(() => remove)`, so disposal of the plugin removes it.
 - A second registration of one id throws `DuplicateEntryError`; that plugin fails and the first entry stays.
 - The owner recorded is `ctx.fiber.entry.id`, the config row id. For reloader rows the kernel's `ownedBy` wrapper sets it.
 - Every add and remove emits `registry/changed` `{ registry, kind, id }`.
 
-Following services that change (`packages/kernel/src/Live.ts`): `inject` is all-required and a swap of an injected provider
+Following services that change (`packages/core/kernel/src/Live.ts`): `inject` is all-required and a swap of an injected provider
 disposes and re-applies the plugin. For "use if present" do not list the key; use `ctx.get("key")` (undefined when absent, not
 followed). `liveService(ctx, key)` returns a getter that reaches the current provider at each call; `liveClock(ctx)` is the clock
 read that way (falls back to system time); `onRegistryChange(ctx, key, handler)` is a listener on `registry/changed` that
@@ -139,7 +139,7 @@ Delegates, Runtime), `plugin-skills` (Directory), `plugin-prompts` (Directory), 
 
 ## 3. Life of a plugin entry
 
-The kernel stores one `PluginRecord` per row (`packages/kernel/src/Phases.ts`): the row, how it is mounted (`via`) and a `PluginPhase`,
+The kernel stores one `PluginRecord` per row (`packages/core/kernel/src/Phases.ts`): the row, how it is mounted (`via`) and a `PluginPhase`,
 moved by the single function `pluginStep(record, event)`; the kernel, the reloader (through its `onSwap` events) and the loader all go through it, and `snapshot()` reads the record.
 
 | phase | meaning | status shown |
@@ -186,7 +186,7 @@ Notes on the mapping:
 
 ## 4. Hot reload: the swap
 
-Code: `packages/kernel/src/reload/{Reloader,Bundle,Sweep}.ts`; wiring in `Boot.ts`. Reloads are serialised through one queue.
+Code: `packages/core/kernel/src/reload/{Reloader,Bundle,Sweep}.ts`; wiring in `Boot.ts`. Reloads are serialised through one queue.
 
 ```mermaid
 sequenceDiagram
@@ -241,7 +241,7 @@ Key facts, each from the code or `docs/RELOAD.md`:
 ## 5. Writing a plugin
 
 A plugin is a module whose default export (or an `apply` export) is the plugin (`pluginOf` in `Reloader.ts`).
-`definePlugin({ name, inject?, apply(ctx, options) })` (`packages/kernel/src/Plugin.ts`) types it. Import the kernel by its bare
+`definePlugin({ name, inject?, apply(ctx, options) })` (`packages/core/kernel/src/Plugin.ts`) types it. Import the kernel by its bare
 package name so classes are shared.
 
 Minimal registry contributor (from `docs/PLUGINS.md`):
@@ -361,7 +361,7 @@ trace store are directories next to the database, not tables; there is no drain 
 
 ## 9. Proposal, not implemented: shaping an API on top
 
-**Nothing in this section exists in the repository.** `grep` of `packages/kernel/src` finds no HTTP listener, route registry or
+**Nothing in this section exists in the repository.** `grep` of `packages/core/kernel/src` finds no HTTP listener, route registry or
 middleware layer. The sketch only reuses mechanisms that do exist: single-provider seams, `Registry<T>`, owner-tracked
 registration, and Cordis `waterfall` (verified in `spikes/cordis-bun/kernel.spike.ts`, where the signature is
 `waterfall(name, ...args, inner)` and listeners receive `(...args, next)`).

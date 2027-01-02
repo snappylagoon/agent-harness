@@ -10,7 +10,7 @@ The default is closed. A plugin with no grant gets no elevated capability. A `bu
 
 ## Capabilities
 
-The enum is `PluginCapability` in `packages/kernel/src/Capabilities.ts`. The wire strings are snake_case. They have one home: that file.
+The enum is `PluginCapability` in `packages/core/kernel/src/Capabilities.ts`. The wire strings are snake_case. They have one home: that file.
 
 | Group | Wire strings |
 |---|---|
@@ -33,13 +33,13 @@ A scoped capability has the form `name:argument`. The scoped forms are:
 
 ### Parser rules
 
-`parseCapability` in `packages/kernel/src/Capabilities.ts` is the one parse function. It reads a string and returns a name and an optional argument. It refuses an unknown name. It refuses a scope on a name that takes none. It refuses an `fs` scope that does not end in `:read` or `:write`.
+`parseCapability` in `packages/core/kernel/src/Capabilities.ts` is the one parse function. It reads a string and returns a name and an optional argument. It refuses an unknown name. It refuses a scope on a name that takes none. It refuses an `fs` scope that does not end in `:read` or `:write`.
 
 `approve_for_user` and `unmount_others` are never grantable. They are not in the enum, so the parser refuses them.
 
 ## Trust tiers
 
-The enum is `PluginTrust` in `packages/kernel/src/Trust.ts`: `bundled`, `user`, `marketplace`, `self_edited`.
+The enum is `PluginTrust` in `packages/core/kernel/src/Trust.ts`: `bundled`, `user`, `marketplace`, `self_edited`.
 
 The kernel derives the tier from the row source with `trustFromSource`. The source is `bundled`, `path`, `marketplace` or `agent`. A plugin never sets its own tier.
 
@@ -70,7 +70,7 @@ Anything else is denied.
 
 ## Grant lifecycle
 
-`GrantState` is a discriminated union. Its statuses are `requested`, `granted`, `denied`, `revoked` and `expired`. `grantStep(record, event)` in `packages/kernel/src/Grants.ts` is the single owner of the transitions. It is a pure function.
+`GrantState` is a discriminated union. Its statuses are `requested`, `granted`, `denied`, `revoked` and `expired`. `grantStep(record, event)` in `packages/core/kernel/src/Grants.ts` is the single owner of the transitions. It is a pure function.
 
 | From | Event | To | Notes |
 |---|---|---|---|
@@ -121,7 +121,7 @@ A plugins row has an optional `source` (`marketplace` or `agent`, `RowSource` in
 
 ## Host lookups (w3)
 
-A plugin hook may read the host through `call.lookups` (the second argument of its handler): `getIssue(number)`, `listIssues({ status?, limit? })`, `getSession()` and `getProject()`. The kernel contract is `packages/kernel/src/HookLookups.ts` (names in `HostLookup`), the host source is `packages/host/src/HookLookups.ts`. There is no capability of its own: a lookup is part of hooks, so each call needs `hooks_observe` or `hooks_gate` and throws `capability_denied` (audited through `onCapabilityDenied`) otherwise. The check runs at each call, so a revoke acts at once. A lookup names no tenant, session or project: the host takes the tenant and the session from the hook payload, answers only when the tenant is the host's own, and reads only the project bound to that session. Another tenant, an unknown session or an unbound session gives `null` or an empty list, never other rows. The answers are plain views (`id`, `number`, `title`, `status`, `body`; session `id`, `title`, `projectId`; project `id`, `name`), with no entity or storage handle. Writes are not offered: the object has no write method. A future write needs its own method and an explicit `access: write` grant. Tests: `tests/kernel/HookLookups.test.ts`, `tests/host/PluginHookLookups.test.ts`.
+A plugin hook may read the host through `call.lookups` (the second argument of its handler): `getIssue(number)`, `listIssues({ status?, limit? })`, `getSession()` and `getProject()`. The kernel contract is `packages/core/kernel/src/HookLookups.ts` (names in `HostLookup`), the host source is `packages/host/src/HookLookups.ts`. There is no capability of its own: a lookup is part of hooks, so each call needs `hooks_observe` or `hooks_gate` and throws `capability_denied` (audited through `onCapabilityDenied`) otherwise. The check runs at each call, so a revoke acts at once. A lookup names no tenant, session or project: the host takes the tenant and the session from the hook payload, answers only when the tenant is the host's own, and reads only the project bound to that session. Another tenant, an unknown session or an unbound session gives `null` or an empty list, never other rows. The answers are plain views (`id`, `number`, `title`, `status`, `body`; session `id`, `title`, `projectId`; project `id`, `name`), with no entity or storage handle. Writes are not offered: the object has no write method. A future write needs its own method and an explicit `access: write` grant. Tests: `tests/kernel/HookLookups.test.ts`, `tests/host/PluginHookLookups.test.ts`.
 
 ## Turn tools (w4)
 
@@ -147,7 +147,7 @@ In-process code cannot be sandboxed. Enforcement today:
 
 ### Isolation: worker (not built, refused)
 
-A plugins-file row may later say `isolation: worker`: the module runs in a Bun Worker and its `ctx` is an RPC proxy to the host, so `network`, `fs` and `native` are enforced. It is specified in [the spec](specs/2026-12-18-plugin-worker-isolation-spec.md) and not built. Today the plugins-file schema accepts `isolation: process` (the default) and `isolation: worker`, but the parser refuses a `worker` row with an error (`WORKER_ISOLATION_NOT_BUILT_MESSAGE` in `packages/kernel/src/Config.ts`) until w9 is built. The plugin never runs in a worker.
+A plugins-file row may later say `isolation: worker`: the module runs in a Bun Worker and its `ctx` is an RPC proxy to the host, so `network`, `fs` and `native` are enforced. It is specified in [the spec](specs/2026-12-18-plugin-worker-isolation-spec.md) and not built. Today the plugins-file schema accepts `isolation: process` (the default) and `isolation: worker`, but the parser refuses a `worker` row with an error (`WORKER_ISOLATION_NOT_BUILT_MESSAGE` in `packages/core/kernel/src/Config.ts`) until w9 is built. The plugin never runs in a worker.
 
 ## Events (w5)
 
@@ -243,7 +243,7 @@ The read method is `plugins.audit.list { limit? }` (scope `config:admin`, `GET /
 
 ### Safe mode
 
-Safe mode means only bundled plugins mount. A plugin of any other tier is refused at mount with `capability_denied`. It starts with the environment variable `AGENT_HARNESS_SAFE_MODE=1` (`SAFE_MODE_ENV`, `safeModeFromEnv`, one home in `packages/kernel/src/Kill.ts`; the UI plugin store reads the same name). The operator method `plugins.safe_mode.set { enabled }` (scope `config:admin`) keeps the choice; it takes effect when the host restarts. Each change is recorded as a `safe_mode` audit fact.
+Safe mode means only bundled plugins mount. A plugin of any other tier is refused at mount with `capability_denied`. It starts with the environment variable `AGENT_HARNESS_SAFE_MODE=1` (`SAFE_MODE_ENV`, `safeModeFromEnv`, one home in `packages/core/kernel/src/Kill.ts`; the UI plugin store reads the same name). The operator method `plugins.safe_mode.set { enabled }` (scope `config:admin`) keeps the choice; it takes effect when the host restarts. Each change is recorded as a `safe_mode` audit fact.
 
 ### Kill
 
@@ -261,7 +261,7 @@ Safe mode means only bundled plugins mount. A plugin of any other tier is refuse
 
 Assignable agent offers are exposed through `ctx.assignableAgents`. The legacy capability and registration spellings below are compatibility identifiers.
 
-`delegate_options` lets a plugin say what the tool of a catalog assignment takes: the `issue` argument (`optional` or `required`) and the `task_folder` argument (`optional`). A plugin registers an entry with `registerDelegateOptions` into the `delegates` registry (`packages/kernel/src/Delegates.ts`). The capability has no scope (unscoped). The registry gate throws `capability_denied` when the plugin has no grant (default closed), so with no grant no entry exists.
+`delegate_options` lets a plugin say what the tool of a catalog assignment takes: the `issue` argument (`optional` or `required`) and the `task_folder` argument (`optional`). A plugin registers an entry with `registerDelegateOptions` into the `delegates` registry (`packages/core/kernel/src/Delegates.ts`). The capability has no scope (unscoped). The registry gate throws `capability_denied` when the plugin has no grant (default closed), so with no grant no entry exists.
 
 - The registry id gets exactly one `plugin:<row>:` prefix. The host forces it: a given `plugin:` or `builtin:` prefix is stripped.
 - The host asks each entry once per assignable agent at each turn start, not at each call (`packages/host/src/PluginDelegates.ts`). It folds the answers field by field in install order. No plugin can lower what another plugin set. A subagent that no plugin spoke for takes neither argument.
@@ -318,7 +318,7 @@ The eight `browser_*` tools moved from the host core into the bundled plugin `br
 
 ## Proof: computer tools (cu)
 
-The `computer_*` tools are a second plugin on the same pattern as the browser tools: the bundled plugin `computer-tools` (`plugins/computer-tools`). It declares `capabilities: ["turn_tools", "computer_automation"]` and registers one turn-tools entry. The port (`ctx.computerAutomation`, gated by `computer_automation`) is a host service. The capability string has one literal, in `packages/kernel/src/Capabilities.ts`; the plugin spells every other name in its own `Names.ts`, and the tool names come from core. The plugin declares no hooks: the action gate lives in the host port. A guard (`tests/guards/ComputerToolsBoundary.test.ts`) keeps the plugin free of sessions, storage, event-bus and host imports. The row in `config/plugins.yaml` and `apps/agent-harness-api/resources/plugins.desktop.yaml` is `enabled: false` (not in the consumer config): the row plus the person's grant is the switch. The plan is [specs/2026-12-17-computer-use-plan.md](specs/2026-12-17-computer-use-plan.md). Status: built through c8 (tools, gate, native engine, stop control, profiles, skill `computer-use`, agent `computer-operator`, tool group `topic:computer`); the row stays disabled until a person enables it. See [COMPUTER.md](COMPUTER.md).
+The `computer_*` tools are a second plugin on the same pattern as the browser tools: the bundled plugin `computer-tools` (`plugins/computer-tools`). It declares `capabilities: ["turn_tools", "computer_automation"]` and registers one turn-tools entry. The port (`ctx.computerAutomation`, gated by `computer_automation`) is a host service. The capability string has one literal, in `packages/core/kernel/src/Capabilities.ts`; the plugin spells every other name in its own `Names.ts`, and the tool names come from core. The plugin declares no hooks: the action gate lives in the host port. A guard (`tests/guards/ComputerToolsBoundary.test.ts`) keeps the plugin free of sessions, storage, event-bus and host imports. The row in `config/plugins.yaml` and `apps/agent-harness-api/resources/plugins.desktop.yaml` is `enabled: false` (not in the consumer config): the row plus the person's grant is the switch. The plan is [specs/2026-12-17-computer-use-plan.md](specs/2026-12-17-computer-use-plan.md). Status: built through c8 (tools, gate, native engine, stop control, profiles, skill `computer-use`, agent `computer-operator`, tool group `topic:computer`); the row stays disabled until a person enables it. See [COMPUTER.md](COMPUTER.md).
 
 ## Status
 

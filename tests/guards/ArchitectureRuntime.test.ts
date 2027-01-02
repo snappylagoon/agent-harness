@@ -61,7 +61,7 @@ const uiSdk = pkg(
 const core = pkg("packages/core", { exports: { ".": "./src/index.ts", "./*": { repo: "./src/*.ts" } } }, { name: `${SCOPE}/core` });
 const protocol = pkg("packages/protocol", {}, { name: `${SCOPE}/protocol` });
 const host = pkg("packages/host", {}, { name: `${SCOPE}/host`, role: "composition" });
-const kernel = pkg("packages/kernel", {}, { name: `${SCOPE}/kernel` });
+const kernel = pkg("packages/core/kernel", {}, { name: `${SCOPE}/kernel` });
 const helper = pkg("packages/helper", {}, { name: `${SCOPE}/helper` });
 const plugin = pkg("plugins/council", {}, { name: `${SCOPE}/plugin-council`, role: "plugin" });
 const pluginSdk = pkg(PLUGIN_SDK_DIR, {}, { name: `${SCOPE}/plugin-sdk` });
@@ -404,7 +404,7 @@ describe("the architecture runtime-boundary policy flags server-only leakage", (
     },
     {
       label: "a dynamic import of the kernel from a client SDK export",
-      edges: [edge(clientSdk, kernel, `${SCOPE}/kernel`, "src/index.ts", { form: "dynamic", line: 8, repoTarget: repo("packages/kernel", "src/index.ts") })],
+      edges: [edge(clientSdk, kernel, `${SCOPE}/kernel`, "src/index.ts", { form: "dynamic", line: 8, repoTarget: repo("packages/core/kernel", "src/index.ts") })],
       expected: {
         file: repo(CLIENT_SDK_DIR, "src/index.ts"),
         line: 8,
@@ -552,7 +552,7 @@ describe("the architecture runtime-boundary policy flags server-only leakage", (
     const diagnostics = architectureRuntime([
       edge(app, host, `${SCOPE}/host`, "src/main.tsx", { repoTarget: hostIndex }),
       edge(host, null, "node:fs", "src/index.ts", { line: 2 }),
-      edge(host, kernel, `${SCOPE}/kernel`, "src/index.ts", { line: 3, repoTarget: repo("packages/kernel", "src/index.ts") }),
+      edge(host, kernel, `${SCOPE}/kernel`, "src/index.ts", { line: 3, repoTarget: repo("packages/core/kernel", "src/index.ts") }),
     ]);
     expect(diagnostics).toHaveLength(1);
     expect(diagnostics[0]!.file).toBe(repo(APP_DIR, "src/main.tsx"));
